@@ -5,9 +5,45 @@
       "comment" : "Bundle display name",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
+            "value" : "CENFC"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "CENFC"
           }
         },
@@ -23,9 +59,45 @@
       "comment" : "Bundle name",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
+            "value" : "CENFC"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "CENFC"
           }
         },
@@ -39,10 +111,46 @@
     },
     "NFC NDEF Record" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NFC-NDEF-Eintrag"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "NFC NDEF Record"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registro NDEF de NFC"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrement NDEF"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NFC NDEF 記録"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NFC NDEF 레코드"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bản ghi NFC NDEF"
           }
         },
         "zh-Hans" : {
@@ -55,10 +163,46 @@
     },
     "NFC Passport Record" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NFC-Reisepasseintrag"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "NFC Passport Record"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registro de pasaporte NFC"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrement de passeport NFC"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NFC パスポート記録"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NFC 여권 기록"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bản ghi hộ chiếu NFC"
           }
         },
         "zh-Hans" : {
@@ -71,10 +215,46 @@
     },
     "NFC Scan Record" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NFC-Scaneintrag"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "NFC Scan Record"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registro de escaneo NFC"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrement de scan NFC"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NFC スキャン記録"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NFC 스캔 기록"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bản ghi quét NFC"
           }
         },
         "zh-Hans" : {
@@ -89,10 +269,46 @@
       "comment" : "Privacy - NFC Scan Usage Description",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese App liest NFC-Tags und elektronische Reisedokumente, um Kartendetails, Speicherauszüge und Protokollantworten anzuzeigen. Alle Daten werden lokal auf Ihrem Gerät verarbeitet und gespeichert und niemals auf einen Server hochgeladen."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "This app reads NFC tags and electronic travel documents to display card details, memory dumps, and protocol responses. All data is processed and stored locally on your device and is never uploaded to any server."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta app lee etiquetas NFC y documentos de viaje electrónicos para mostrar detalles de tarjetas, volcados de memoria y respuestas de protocolo. Todos los datos se procesan y almacenan localmente en tu dispositivo y nunca se suben a ningún servidor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette app lit les tags NFC et les documents de voyage électroniques pour afficher les détails des cartes, les vidages mémoire et les réponses de protocole. Toutes les données sont traitées et stockées localement sur votre appareil et ne sont jamais envoyées à un serveur."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアプリは NFC タグや電子渡航文書を読み取り、カードの詳細、メモリダンプ、プロトコル応答を表示します。すべてのデータはデバイス上で処理・保存され、サーバにアップロードされることはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 앱은 NFC 태그와 전자 여행 문서를 읽어 카드 세부사항, 메모리 덤프 및 프로토콜 응답을 표시합니다. 모든 데이터는 기기에서 처리 및 저장되며 서버에 업로드되지 않습니다."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ứng dụng này đọc tag NFC và giấy tờ du lịch điện tử để hiển thị thông tin thẻ, trích xuất bộ nhớ và phản hồi giao thức. Mọi dữ liệu đều được xử lý và lưu trữ cục bộ trên thiết bị của bạn và không bao giờ được tải lên bất kỳ máy chủ nào."
           }
         },
         "zh-Hans" : {

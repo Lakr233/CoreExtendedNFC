@@ -20,7 +20,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Record files (`.cenfc`, `.cndef`, `.cenfcpass`, property lists) can be dropped anywhere on the iPad window. They are imported as if opened from Files: the matching tab is selected, and several NDEF files give one summary. Other files show Import Failed.
   - All four orientations, Split View and Stage Manager; one window, as before. The App Clip stays iPhone only.
 
-- `MemoryDump.localizedSummary`: the dump summary in the user's language (English and Simplified Chinese), for showing in an app. `summary` stays in English for exports.
+- Japanese, French, German, Spanish, Vietnamese and Korean, alongside English and Simplified Chinese. The library's user-facing text (error descriptions, NFC session prompts and dump summaries) and, in the **example app**, CENFC and the CENFC Lite App Clip, including their home screen names, document type names and NFC permission prompts, follow the device language. Spanish is written for Spain.
+
+- `MemoryDump.localizedSummary`: the dump summary in the user's language (any of the languages above), for showing in an app. `summary` stays in English for exports.
 
 ### Changed
 

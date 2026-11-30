@@ -356,6 +356,12 @@
 				en,
 				Base,
 				"zh-Hans",
+				ja,
+				fr,
+				de,
+				es,
+				vi,
+				ko,
 			);
 			mainGroup = 501BBCF72F5D768E00C52667;
 			minimizedProjectReferenceProxies = 1;
