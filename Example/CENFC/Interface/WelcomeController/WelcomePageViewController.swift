@@ -269,8 +269,12 @@ extension WelcomePageViewController {
         // On a wide window (iPhone Duo fully open) a centred sheet sits across the
         // fold; place it on the leading side, where its bars stay horizontal.
         // Only when it is presented as a sheet; its size is unchanged.
+        // An iPad has no fold, so its sheet stays centred in the window.
         #if CENFC_HAS_IOS27_SDK
-            if #available(iOS 27.0, *), let sheet = navigationController.sheetPresentationController {
+            if #available(iOS 27.0, *),
+               Self.placesSheetOnLeadingSide(idiom: UIDevice.current.userInterfaceIdiom),
+               let sheet = navigationController.sheetPresentationController
+            {
                 sheet.preferredPlacement = .leading
                 // Narrow enough for the leading half of an open iPhone Duo, so the
                 // sheet and its Get Started button stay clear of the fold.
@@ -281,5 +285,11 @@ extension WelcomePageViewController {
             }
         #endif
         return navigationController
+    }
+
+    /// Whether the sheet goes on the leading side of a wide window. Only for
+    /// the iPhone Duo; an iPad keeps the centred form sheet.
+    static func placesSheetOnLeadingSide(idiom: UIUserInterfaceIdiom) -> Bool {
+        idiom == .phone
     }
 }

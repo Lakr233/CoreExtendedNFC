@@ -77,6 +77,12 @@ struct ViewerLayoutTests {
         #expect(withNFC.subtitle != withoutNFC.subtitle)
     }
 
+    @Test
+    func `The welcome sheet goes on the leading side only on iPhone`() {
+        #expect(!WelcomePageViewController.placesSheetOnLeadingSide(idiom: .pad))
+        #expect(WelcomePageViewController.placesSheetOnLeadingSide(idiom: .phone))
+    }
+
     // MARK: - Empty state
 
     @Test
