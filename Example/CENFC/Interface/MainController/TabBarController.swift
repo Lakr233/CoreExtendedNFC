@@ -55,14 +55,16 @@ class TabBarController: UITabBarController {
         if #available(iOS 18.0, *), AppCapabilities.usesPadLayout {
             // iPad: the tabs become a sidebar the system shows or collapses into
             // a tab bar as the window changes. No groups, and no tab can be
-            // hidden or moved.
+            // hidden or moved, so the sidebar has no Edit button.
             self.tabs = zip(tabs, rootControllers).map { tab, root in
                 let (_, title, icon, identifier, _) = tab
-                return UITab(
+                let item = UITab(
                     title: title,
                     image: UIImage(systemName: icon),
                     identifier: "tab.\(identifier)"
                 ) { _ in root }
+                item.preferredPlacement = .fixed
+                return item
             }
             mode = .tabSidebar
         } else {
