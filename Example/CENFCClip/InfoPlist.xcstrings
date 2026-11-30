@@ -5,9 +5,45 @@
       "comment" : "Bundle display name",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC Lite"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
+            "value" : "CENFC Lite"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC Lite"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC Lite"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC Lite"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC Lite"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "CENFC Lite"
           }
         },
@@ -23,9 +59,45 @@
       "comment" : "Bundle name",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC Lite"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
+            "value" : "CENFC Lite"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC Lite"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC Lite"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC Lite"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CENFC Lite"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "CENFC Lite"
           }
         },
@@ -41,10 +113,46 @@
       "comment" : "Privacy - NFC Scan Usage Description",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser App Clip liest NFC-Tags und -Karten, um deren Details anzuzeigen. Alle Daten werden auf Ihrem Gerät verarbeitet und niemals auf einen Server hochgeladen."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "This App Clip reads NFC tags and cards to show their details. All data is processed on your device and is never uploaded to any server."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este App Clip lee etiquetas y tarjetas NFC para mostrar sus detalles. Todos los datos se procesan en tu dispositivo y nunca se suben a ningún servidor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet App Clip lit les tags et cartes NFC pour afficher leurs détails. Toutes les données sont traitées sur votre appareil et ne sont jamais envoyées à un serveur."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この App Clip は NFC タグやカードを読み取って詳細を表示します。すべてのデータはデバイス上で処理され、サーバにアップロードされることはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 App Clip은 NFC 태그와 카드를 읽어 세부사항을 표시합니다. 모든 데이터는 기기에서 처리되며 서버에 업로드되지 않습니다."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Clip này đọc tag và thẻ NFC để hiển thị thông tin chi tiết. Mọi dữ liệu đều được xử lý trên thiết bị của bạn và không bao giờ được tải lên bất kỳ máy chủ nào."
           }
         },
         "zh-Hans" : {

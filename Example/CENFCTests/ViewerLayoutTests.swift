@@ -84,7 +84,7 @@ struct ViewerLayoutTests {
     }
 
     @Test
-    func `The welcome sheet is 150 points shorter only without NFC`() throws {
+    func `The welcome sheet is 80 points shorter only without NFC`() throws {
         let saved = AppCapabilities.canReadNFC
         defer { AppCapabilities.canReadNFC = saved }
 
@@ -101,7 +101,7 @@ struct ViewerLayoutTests {
         #expect(try pageHeight() == 620)
 
         AppCapabilities.canReadNFC = false
-        #expect(try pageHeight() == 470)
+        #expect(try pageHeight() == 540)
     }
 
     // MARK: - Empty state

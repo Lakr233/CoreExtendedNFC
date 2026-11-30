@@ -250,8 +250,10 @@ extension WelcomePageViewController {
     /// Widest the sheet gets when it is placed on the leading side.
     static let leadingSheetMaxWidth: CGFloat = 440
 
-    /// How much shorter the sheet is where NFC cannot be read.
-    static let viewerHeightReduction: CGFloat = 150
+    /// How much shorter the sheet is where NFC cannot be read. Leaves room
+    /// for the three rows in French, Spanish and Vietnamese, whose texts wrap
+    /// to more lines than English.
+    static let viewerHeightReduction: CGFloat = 80
 
     static func makePresentedController(
         config: Configuration = .default,
