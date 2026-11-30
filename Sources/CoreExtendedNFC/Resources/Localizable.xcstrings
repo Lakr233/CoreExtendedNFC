@@ -1249,57 +1249,21 @@
     "The NDEF message needs %lld bytes, but the tag holds only %lld." : {
       "localizations" : {
         "de" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Die NDEF-Nachricht benötigt %lld Byte, der Tag fasst aber nur %lld."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Die NDEF-Nachricht benötigt %lld Bytes, der Tag fasst aber nur %lld."
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die NDEF-Nachricht benötigt %lld Byte, der Tag fasst aber nur %lld."
           }
         },
         "es" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "El mensaje NDEF necesita %lld bytes, pero la etiqueta solo admite %lld."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "El mensaje NDEF necesita %lld bytes, pero la etiqueta solo admite %lld."
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El mensaje NDEF necesita %lld bytes, pero la etiqueta solo admite %lld."
           }
         },
         "fr" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Le message NDEF nécessite %lld octets, mais le tag ne peut en contenir que %lld."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Le message NDEF nécessite %lld octets, mais le tag ne peut en contenir que %lld."
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le message NDEF nécessite %lld octets, mais le tag ne peut en contenir que %lld."
           }
         },
         "ja" : {

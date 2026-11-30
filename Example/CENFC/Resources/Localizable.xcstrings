@@ -9254,7 +9254,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aus Datei importieren"
+            "value" : "Datei importieren"
           }
         },
         "en" : {
@@ -9266,13 +9266,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importar desde archivo"
+            "value" : "Importar archivo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importer depuis un fichier"
+            "value" : "Importer un fichier"
           }
         },
         "ja" : {
@@ -17022,7 +17022,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nach Kartentyp oder UID suchen"
+            "value" : "Kartentyp oder UID"
           }
         },
         "en" : {
@@ -17034,13 +17034,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buscar por tipo de tarjeta o UID"
+            "value" : "Tipo de tarjeta o UID"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rechercher par type de carte ou UID"
+            "value" : "Type de carte ou UID"
           }
         },
         "ja" : {
@@ -17074,7 +17074,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nach Name oder Inhalt suchen"
+            "value" : "Name oder Inhalt"
           }
         },
         "en" : {
@@ -17086,13 +17086,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buscar por nombre o contenido"
+            "value" : "Nombre o contenido"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rechercher par nom ou contenu"
+            "value" : "Nom ou contenu"
           }
         },
         "ja" : {
@@ -17126,25 +17126,25 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nach Name oder Dokumentnummer suchen"
+            "value" : "Name oder Dokumentnummer"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search by name or document number"
+            "value" : "Name or document number"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buscar por nombre o número de documento"
+            "value" : "Nombre o n.º de documento"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rechercher par nom ou numéro de document"
+            "value" : "Nom ou n° de document"
           }
         },
         "ja" : {
@@ -25378,7 +25378,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tippen Sie auf „Scanner“, um eine Karte hinzuzufügen. Halten Sie ein Objekt gedrückt, um Optionen zu sehen, oder streichen Sie mit zwei Fingern, um mehrere auszuwählen."
+            "value" : "Tippen Sie auf „Karte scannen“, um eine Karte hinzuzufügen. Halten Sie ein Objekt gedrückt, um Optionen zu sehen, oder streichen Sie mit zwei Fingern, um mehrere auszuwählen."
           }
         },
         "en" : {
@@ -25390,31 +25390,31 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Toca Escanear para añadir una tarjeta. Mantén pulsado un elemento para ver opciones o desliza con dos dedos para seleccionar varios."
+            "value" : "Toca «Escanear tarjeta» para añadir una tarjeta. Mantén pulsado un elemento para ver opciones o desliza con dos dedos para seleccionar varios."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Touchez Scanner pour ajouter une carte. Maintenez le doigt sur un élément pour afficher les options, ou balayez avec deux doigts pour en sélectionner plusieurs."
+            "value" : "Touchez « Scanner la carte » pour ajouter une carte. Maintenez le doigt sur un élément pour afficher les options, ou balayez avec deux doigts pour en sélectionner plusieurs."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「スキャン」をタップしてカードを追加します。項目を長押しするとオプションが表示され、2 本指でスワイプすると複数選択できます。"
+            "value" : "「カードをスキャン」をタップしてカードを追加します。項目を長押しするとオプションが表示され、2 本指でスワイプすると複数選択できます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "스캔을 탭하여 카드를 추가하세요. 항목을 길게 터치하면 옵션이 표시되고, 두 손가락으로 쓸어 넘기면 여러 항목을 선택할 수 있습니다."
+            "value" : "카드 스캔을 탭하여 카드를 추가하세요. 항목을 길게 터치하면 옵션이 표시되고, 두 손가락으로 쓸어 넘기면 여러 항목을 선택할 수 있습니다."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chạm vào Quét để thêm thẻ. Chạm và giữ một mục để xem tùy chọn hoặc vuốt bằng hai ngón tay để chọn nhiều mục."
+            "value" : "Chạm vào Quét thẻ để thêm thẻ. Chạm và giữ một mục để xem tùy chọn hoặc vuốt bằng hai ngón tay để chọn nhiều mục."
           }
         },
         "zh-Hans" : {
