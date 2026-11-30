@@ -83,6 +83,27 @@ struct ViewerLayoutTests {
         #expect(WelcomePageViewController.placesSheetOnLeadingSide(idiom: .phone))
     }
 
+    @Test
+    func `The welcome sheet is 150 points shorter only without NFC`() throws {
+        let saved = AppCapabilities.canReadNFC
+        defer { AppCapabilities.canReadNFC = saved }
+
+        // The page's own size; the navigation controller adds its bar to its own.
+        func pageHeight() throws -> CGFloat {
+            let presented = try #require(
+                WelcomePageViewController.makePresentedController() as? UINavigationController
+            )
+            let page = try #require(presented.viewControllers.first as? WelcomePageViewController)
+            return page.preferredContentSize.height
+        }
+
+        AppCapabilities.canReadNFC = true
+        #expect(try pageHeight() == 620)
+
+        AppCapabilities.canReadNFC = false
+        #expect(try pageHeight() == 470)
+    }
+
     // MARK: - Empty state
 
     @Test

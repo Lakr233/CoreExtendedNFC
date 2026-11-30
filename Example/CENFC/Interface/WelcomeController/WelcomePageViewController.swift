@@ -250,11 +250,19 @@ extension WelcomePageViewController {
     /// Widest the sheet gets when it is placed on the leading side.
     static let leadingSheetMaxWidth: CGFloat = 440
 
+    /// How much shorter the sheet is where NFC cannot be read.
+    static let viewerHeightReduction: CGFloat = 150
+
     static func makePresentedController(
         config: Configuration = .default,
         onComplete: (() -> Void)? = nil
     ) -> UIViewController {
         let controller = WelcomePageViewController(config: config, onComplete: onComplete)
+        // Where NFC cannot be read the page lists 3 rows instead of 10, so the
+        // form sheet is shorter. The page sheet on a compact iPhone ignores it.
+        if !AppCapabilities.canReadNFC {
+            controller.preferredContentSize.height -= Self.viewerHeightReduction
+        }
         controller.navigationItem.largeTitleDisplayMode = .never
 
         let navigationController = UINavigationController(rootViewController: controller)
