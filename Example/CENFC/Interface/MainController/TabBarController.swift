@@ -2,6 +2,10 @@ import UIKit
 
 class TabBarController: UITabBarController {
     private var hasScheduledWelcome = false
+    /// The root screen of each tab, in tab order (Scanner, Dump, NDEF, Passport, Tools).
+    private(set) var rootControllers: [UIViewController] = []
+    /// Takes files dropped anywhere on the window (iPad only).
+    private var dropController: RecordFileDropController?
     private enum Accessibility {
         static let tabBar = "main.tabbar"
     }
@@ -26,7 +30,7 @@ class TabBarController: UITabBarController {
             (toolsVC, String(localized: "Tools"), "wrench.and.screwdriver", "tools", false),
         ]
 
-        viewControllers = tabs.map { tab -> UIViewController in
+        rootControllers = tabs.map { tab -> UIViewController in
             let (vc, title, icon, identifier, showsRecordColumns) = tab
             vc.title = title
             let tabBarItem = UITabBarItem(
@@ -46,6 +50,37 @@ class TabBarController: UITabBarController {
             let split = UISplitViewController.makeRecordSplit(listNavigation: nav, delegate: self)
             split.tabBarItem = tabBarItem
             return split
+        }
+
+        if #available(iOS 18.0, *), AppCapabilities.usesPadLayout {
+            // iPad: the tabs become a sidebar the system shows or collapses into
+            // a tab bar as the window changes. No groups, and no tab can be
+            // hidden or moved.
+            self.tabs = zip(tabs, rootControllers).map { tab, root in
+                let (_, title, icon, identifier, _) = tab
+                return UITab(
+                    title: title,
+                    image: UIImage(systemName: icon),
+                    identifier: "tab.\(identifier)"
+                ) { _ in root }
+            }
+            mode = .tabSidebar
+        } else {
+            viewControllers = rootControllers
+        }
+
+        if AppCapabilities.usesPadLayout {
+            dropController = RecordFileDropController(tabBarController: self)
+        }
+    }
+
+    /// Selects the tab at `index` (in the sidebar too).
+    func selectTab(at index: Int) {
+        guard rootControllers.indices.contains(index) else { return }
+        if #available(iOS 18.0, *), !tabs.isEmpty {
+            selectedTab = tabs[index]
+        } else {
+            selectedIndex = index
         }
     }
 
@@ -84,5 +119,62 @@ extension TabBarController: UISplitViewControllerDelegate {
 
     func splitViewControllerDidExpand(_ svc: UISplitViewController) {
         svc.tidyRecordColumnsAfterExpanding()
+    }
+}
+
+// MARK: - Opening Record Files
+
+extension TabBarController {
+    /// Hands `url` to the import of the tab for `destination`, after selecting
+    /// that tab and bringing its list back.
+    /// - Returns: Whether an import screen took the file (it then deletes the Inbox copy).
+    @discardableResult
+    func openRecordFile(_ url: URL, at destination: OpenURLDestination) -> Bool {
+        switch destination {
+        case .scanner:
+            guard let scanner: ScannerViewController = showList(at: 0) else { return false }
+            scanner.importFile(at: url)
+        case .ndef:
+            guard let ndef: NDEFViewController = showList(at: 2) else { return false }
+            ndef.importFile(at: url)
+        case .passport:
+            guard let passport: PassportViewController = showList(at: 3) else { return false }
+            passport.importFile(at: url)
+        }
+        return true
+    }
+
+    /// Hands several files of one kind to the tab for `destination`. NDEF
+    /// records are imported together, so they give one summary.
+    /// - Returns: Whether an import screen took the files.
+    @discardableResult
+    func openRecordFiles(_ urls: [URL], at destination: OpenURLDestination) -> Bool {
+        guard !urls.isEmpty else { return false }
+        if destination == .ndef {
+            guard let ndef: NDEFViewController = showList(at: 2) else { return false }
+            ndef.importFiles(at: urls)
+            return true
+        }
+        for url in urls {
+            guard openRecordFile(url, at: destination) else { return false }
+        }
+        return true
+    }
+
+    /// Selects the tab at `index` and brings its list back: pops the list's
+    /// navigation stack to the root and puts the placeholder back in the detail
+    /// column of the tab's split view.
+    /// - Returns: The list screen, or `nil` when the tab is not a `List` list.
+    func showList<List: UIViewController>(at index: Int) -> List? {
+        guard rootControllers.indices.contains(index) else { return nil }
+        let tab = rootControllers[index]
+        let split = tab as? UISplitViewController
+        guard let nav = split?.recordListNavigationController ?? (tab as? UINavigationController),
+              let list = nav.viewControllers.first as? List
+        else { return nil }
+        selectTab(at: index)
+        nav.popToRootViewController(animated: false)
+        split?.showRecordPlaceholder()
+        return list
     }
 }

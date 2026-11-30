@@ -15,6 +15,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Example app:** an App Clip (`CENFCClip`, `wiki.qaq.nfc.app.Clip`, iOS 17) that scans one card or tag and shows its details, then offers the full app. It stores nothing and reads NFC with the `TAG` format only. Not yet tested on a device.
 
+- **Example app:** runs on iPad as a viewer for records exported from CENFC on an iPhone. Wherever Core NFC reports that tags cannot be read (`NFCReaderSession.readingAvailable`, checked once at launch), the app hides what needs a card: the Scanner, Dump and Passport lists show Import from File in place of their scan button (touch and hold for Sort By), the NDEF add menu drops Scan from Card and Format Tag, writing to a card and Raw Communication are hidden, Tools hides Transit Balance, the empty lists say where records come from and offer an Import from File button, and the welcome page lists only Protocol Tools, Offline & Private and Import & Export. iPhones that read NFC, the iPhone Duo included, are unchanged.
+  - On iPadOS 18 and later the tabs are a sidebar (the same five tabs, icons and order); the system turns it into a tab bar in narrow windows. iPadOS 16 and 17 keep the bottom tab bar.
+  - Record files (`.cenfc`, `.cndef`, `.cenfcpass`, property lists) can be dropped anywhere on the iPad window. They are imported as if opened from Files: the matching tab is selected, and several NDEF files give one summary. Other files show Import Failed.
+  - All four orientations, Split View and Stage Manager; one window, as before. The App Clip stays iPhone only.
+
 - `MemoryDump.localizedSummary`: the dump summary in the user's language (English and Simplified Chinese), for showing in an app. `summary` stays in English for exports.
 
 ### Changed

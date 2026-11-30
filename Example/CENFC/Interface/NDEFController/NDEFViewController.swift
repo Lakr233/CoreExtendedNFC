@@ -12,75 +12,84 @@ class NDEFViewController: ObjectListViewController<NDEFStore>,
     // MARK: - Bar Buttons
 
     private lazy var addBarButton: UIBarButtonItem = {
-        let addMenu = UIMenu(children: [
-            UIMenu(title: "", options: .displayInline, children: [
-                UIAction(
-                    title: String(localized: "Text"),
-                    image: UIImage(systemName: "doc.plaintext")
-                ) { [weak self] _ in self?.createRecord(type: .text) },
-                UIAction(
-                    title: String(localized: "URI"),
-                    image: UIImage(systemName: "link")
-                ) { [weak self] _ in self?.createRecord(type: .uri) },
-                UIAction(
-                    title: String(localized: "Smart Poster"),
-                    image: UIImage(systemName: "rectangle.and.text.magnifyingglass")
-                ) { [weak self] _ in self?.createRecord(type: .smartPoster) },
-                UIAction(
-                    title: String(localized: "MIME"),
-                    image: UIImage(systemName: "doc.richtext")
-                ) { [weak self] _ in self?.createRecord(type: .mime) },
-                UIAction(
-                    title: String(localized: "External"),
-                    image: UIImage(systemName: "puzzlepiece.extension")
-                ) { [weak self] _ in self?.createRecord(type: .external) },
-            ]),
-            UIMenu(title: "", options: .displayInline, children: [
-                UIAction(
-                    title: String(localized: "Scan from Card"),
-                    image: UIImage(systemName: "sensor.tag.radiowaves.forward")
-                ) { [weak self] _ in self?.scanNDEFFromCard() },
-                UIAction(
-                    title: String(localized: "Import from File"),
-                    image: UIImage(systemName: "square.and.arrow.down")
-                ) { [weak self] _ in self?.presentImportPicker() },
-            ]),
-            UIMenu(title: "", options: .displayInline, children: [
+        // Reading from and formatting a tag need NFC; without it only the import stays.
+        var tagActions: [UIMenuElement] = []
+        if AppCapabilities.canReadNFC {
+            tagActions.append(UIAction(
+                title: String(localized: "Scan from Card"),
+                image: UIImage(systemName: "sensor.tag.radiowaves.forward")
+            ) { [weak self] _ in self?.scanNDEFFromCard() })
+        }
+        tagActions.append(UIAction(
+            title: String(localized: "Import from File"),
+            image: UIImage(systemName: "square.and.arrow.down")
+        ) { [weak self] _ in self?.presentImportPicker() })
+
+        var formatSection: [UIMenuElement] = []
+        if AppCapabilities.canReadNFC {
+            formatSection.append(UIMenu(title: "", options: .displayInline, children: [
                 UIAction(
                     title: String(localized: "Format Tag"),
                     image: UIImage(systemName: "tag.slash"),
                     attributes: .destructive
                 ) { [weak self] _ in self?.formatTag() },
-            ]),
-            UIMenu(title: "", options: .displayInline, children: [
-                UIMenu(
-                    title: String(localized: "Sort By"),
-                    image: UIImage(systemName: "arrow.up.arrow.down"),
-                    children: [
-                        UIAction(
-                            title: String(localized: "Date (Newest First)"),
-                            image: UIImage(systemName: "calendar")
-                        ) { _ in NDEFStore.shared.sort { $0.date > $1.date } },
-                        UIAction(
-                            title: String(localized: "Date (Oldest First)"),
-                            image: UIImage(systemName: "calendar.badge.clock")
-                        ) { _ in NDEFStore.shared.sort { $0.date < $1.date } },
-                        UIAction(
-                            title: String(localized: "Name"),
-                            image: UIImage(systemName: "textformat")
-                        ) { _ in
-                            NDEFStore.shared.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-                        },
-                        UIAction(
-                            title: String(localized: "Type"),
-                            image: UIImage(systemName: "tag")
-                        ) { _ in
-                            NDEFStore.shared.sort { $0.displayType.localizedCaseInsensitiveCompare($1.displayType) == .orderedAscending }
-                        },
-                    ]
-                ),
-            ]),
+            ]))
+        }
+
+        let createSection = UIMenu(title: "", options: .displayInline, children: [
+            UIAction(
+                title: String(localized: "Text"),
+                image: UIImage(systemName: "doc.plaintext")
+            ) { [weak self] _ in self?.createRecord(type: .text) },
+            UIAction(
+                title: String(localized: "URI"),
+                image: UIImage(systemName: "link")
+            ) { [weak self] _ in self?.createRecord(type: .uri) },
+            UIAction(
+                title: String(localized: "Smart Poster"),
+                image: UIImage(systemName: "rectangle.and.text.magnifyingglass")
+            ) { [weak self] _ in self?.createRecord(type: .smartPoster) },
+            UIAction(
+                title: String(localized: "MIME"),
+                image: UIImage(systemName: "doc.richtext")
+            ) { [weak self] _ in self?.createRecord(type: .mime) },
+            UIAction(
+                title: String(localized: "External"),
+                image: UIImage(systemName: "puzzlepiece.extension")
+            ) { [weak self] _ in self?.createRecord(type: .external) },
         ])
+        let tagSection = UIMenu(title: "", options: .displayInline, children: tagActions)
+
+        let sortSection = UIMenu(title: "", options: .displayInline, children: [
+            UIMenu(
+                title: String(localized: "Sort By"),
+                image: UIImage(systemName: "arrow.up.arrow.down"),
+                children: [
+                    UIAction(
+                        title: String(localized: "Date (Newest First)"),
+                        image: UIImage(systemName: "calendar")
+                    ) { _ in NDEFStore.shared.sort { $0.date > $1.date } },
+                    UIAction(
+                        title: String(localized: "Date (Oldest First)"),
+                        image: UIImage(systemName: "calendar.badge.clock")
+                    ) { _ in NDEFStore.shared.sort { $0.date < $1.date } },
+                    UIAction(
+                        title: String(localized: "Name"),
+                        image: UIImage(systemName: "textformat")
+                    ) { _ in
+                        NDEFStore.shared.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+                    },
+                    UIAction(
+                        title: String(localized: "Type"),
+                        image: UIImage(systemName: "tag")
+                    ) { _ in
+                        NDEFStore.shared.sort { $0.displayType.localizedCaseInsensitiveCompare($1.displayType) == .orderedAscending }
+                    },
+                ]
+            ),
+        ])
+        let sections: [UIMenuElement] = [createSection, tagSection] + formatSection + [sortSection]
+        let addMenu = UIMenu(children: sections)
         return UIBarButtonItem(image: UIImage(systemName: "plus"), menu: addMenu).accessibilityLabeled(String(localized: "Add Record"))
     }()
 
@@ -111,11 +120,15 @@ class NDEFViewController: ObjectListViewController<NDEFStore>,
 
     private func makeActionsBarButton() -> UIBarButtonItem {
         let count = tableView.indexPathsForSelectedRows?.count ?? 0
-        let menu = UIMenu(children: [
-            UIAction(
+        // Writing needs NFC; without it only the export stays.
+        var writeActions: [UIMenuElement] = []
+        if AppCapabilities.canReadNFC {
+            writeActions.append(UIAction(
                 title: String(localized: "Write \(count) Record(s)"),
                 image: UIImage(systemName: "square.and.arrow.down.on.square")
-            ) { [weak self] _ in self?.writeSelectedToCard() },
+            ) { [weak self] _ in self?.writeSelectedToCard() })
+        }
+        let menu = UIMenu(children: writeActions + [
             UIAction(
                 title: String(localized: "Export \(count) Record(s)"),
                 image: UIImage(systemName: "square.and.arrow.up")
@@ -129,7 +142,9 @@ class NDEFViewController: ObjectListViewController<NDEFStore>,
     /// The edit-mode "More" button last shown; the export sheet points at it.
     private weak var actionsBarButton: UIBarButtonItem?
 
-    private let emptyState = EmptyStateView.scan()
+    private lazy var emptyState = EmptyStateView.recordList { [weak self] in
+        self?.presentImportPicker()
+    }
     private let nfcTask = SingleTaskRunner()
     private var cancellables = Set<AnyCancellable>()
 
@@ -254,14 +269,18 @@ class NDEFViewController: ObjectListViewController<NDEFStore>,
               let record = NDEFStore.shared.record(for: recordID)
         else { return nil }
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            UIMenu(children: [
-                UIAction(
+            // Writing needs NFC; without it the menu starts at Export.
+            var writeActions: [UIMenuElement] = []
+            if AppCapabilities.canReadNFC {
+                writeActions.append(UIAction(
                     title: String(localized: "Write to Card"),
                     image: UIImage(systemName: "square.and.arrow.down.on.square")
                 ) { _ in
                     guard let message = record.parsedMessage else { return }
                     self?.writeMessage(message, summary: record.name)
-                },
+                })
+            }
+            return UIMenu(children: writeActions + [
                 UIAction(
                     title: String(localized: "Export"),
                     image: UIImage(systemName: "square.and.arrow.up")

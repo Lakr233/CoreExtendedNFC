@@ -313,6 +313,11 @@ struct InterfaceAccessibilityTests {
 
     @Test
     func `Icon-only bar buttons have VoiceOver labels`() {
+        // The NDEF editor's write button only exists where NFC can be read.
+        let original = AppCapabilities.canReadNFC
+        AppCapabilities.canReadNFC = true
+        defer { AppCapabilities.canReadNFC = original }
+
         let editor = NDEFTextEditorViewController()
         editor.loadViewIfNeeded()
         #expect(editor.navigationItem.rightBarButtonItem?.accessibilityLabel?.isEmpty == false)

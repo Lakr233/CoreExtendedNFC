@@ -54,7 +54,8 @@ class DumpDetailViewController: StackScrollController, RecordDetailScreen {
     private func setupExportButton() {
         var menuItems: [UIAction] = []
 
-        if record.dump.cardInfo.type.isOperableOnIOS {
+        // Raw communication talks to the card, so it needs NFC.
+        if record.dump.cardInfo.type.isOperableOnIOS, AppCapabilities.canReadNFC {
             menuItems.append(UIAction(
                 title: String(localized: "Raw Communication"),
                 image: UIImage(systemName: "terminal")

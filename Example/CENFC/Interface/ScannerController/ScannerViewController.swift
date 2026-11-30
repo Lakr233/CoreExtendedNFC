@@ -12,36 +12,8 @@ class ScannerViewController: ObjectListViewController<ScanStore>,
 {
     // MARK: - Bar Buttons
 
-    private lazy var scanBarButton: UIBarButtonItem = {
-        let protocolActions: [UIMenuElement] = [
-            UIAction(
-                title: String(localized: "All Protocols"),
-                image: UIImage(systemName: "antenna.radiowaves.left.and.right")
-            ) { [weak self] _ in self?.performScan(targets: [.all]) },
-        ]
-
-        let specificProtocols = UIMenu(options: .displayInline, children: [
-            UIAction(
-                title: String(localized: "ISO 14443"),
-                image: UIImage(systemName: "wave.3.right")
-            ) { [weak self] _ in self?.performScan(targets: [.iso14443]) },
-            UIAction(
-                title: String(localized: "ISO 18092"),
-                image: UIImage(systemName: "dot.radiowaves.right")
-            ) { [weak self] _ in self?.performScan(targets: [.iso18092]) },
-            UIAction(
-                title: String(localized: "ISO 15693"),
-                image: UIImage(systemName: "barcode")
-            ) { [weak self] _ in self?.performScan(targets: [.iso15693]) },
-        ])
-
-        let importAction = UIMenu(options: .displayInline, children: [
-            UIAction(
-                title: String(localized: "Import from File"),
-                image: UIImage(systemName: "square.and.arrow.down")
-            ) { [weak self] _ in self?.presentImportPicker() },
-        ])
-
+    /// The sort options, in the scan menu and in the Import from File menu.
+    private lazy var sortSection: UIMenu = {
         let sortMenu = UIMenu(
             title: String(localized: "Sort By"),
             image: UIImage(systemName: "arrow.up.arrow.down"),
@@ -75,7 +47,49 @@ class ScannerViewController: ObjectListViewController<ScanStore>,
             ]
         )
 
-        let sortSection = UIMenu(options: .displayInline, children: [sortMenu])
+        return UIMenu(options: .displayInline, children: [sortMenu])
+    }()
+
+    /// The list's primary button: Scan where NFC can be read, Import from File elsewhere.
+    private var primaryBarButton: UIBarButtonItem {
+        AppCapabilities.canReadNFC ? scanBarButton : importBarButton
+    }
+
+    private lazy var importBarButton = UIBarButtonItem.importFromFile(
+        menu: UIMenu(children: [sortSection])
+    ) { [weak self] in
+        self?.presentImportPicker()
+    }
+
+    private lazy var scanBarButton: UIBarButtonItem = {
+        let protocolActions: [UIMenuElement] = [
+            UIAction(
+                title: String(localized: "All Protocols"),
+                image: UIImage(systemName: "antenna.radiowaves.left.and.right")
+            ) { [weak self] _ in self?.performScan(targets: [.all]) },
+        ]
+
+        let specificProtocols = UIMenu(options: .displayInline, children: [
+            UIAction(
+                title: String(localized: "ISO 14443"),
+                image: UIImage(systemName: "wave.3.right")
+            ) { [weak self] _ in self?.performScan(targets: [.iso14443]) },
+            UIAction(
+                title: String(localized: "ISO 18092"),
+                image: UIImage(systemName: "dot.radiowaves.right")
+            ) { [weak self] _ in self?.performScan(targets: [.iso18092]) },
+            UIAction(
+                title: String(localized: "ISO 15693"),
+                image: UIImage(systemName: "barcode")
+            ) { [weak self] _ in self?.performScan(targets: [.iso15693]) },
+        ])
+
+        let importAction = UIMenu(options: .displayInline, children: [
+            UIAction(
+                title: String(localized: "Import from File"),
+                image: UIImage(systemName: "square.and.arrow.down")
+            ) { [weak self] _ in self?.presentImportPicker() },
+        ])
 
         let scanMenu = UIMenu(children: protocolActions + [specificProtocols, importAction, sortSection])
 
@@ -122,14 +136,20 @@ class ScannerViewController: ObjectListViewController<ScanStore>,
 
     // MARK: - Lifecycle
 
-    private let emptyState = EmptyStateView.scan()
+    private lazy var emptyState = EmptyStateView.recordList { [weak self] in
+        self?.presentImportPicker()
+    }
+
     private let nfcTask = SingleTaskRunner()
     private var cancellables = Set<AnyCancellable>()
 
     override func viewDidLoad() {
         super.viewDidLoad()
         setupDismissKeyboardOnTap()
-        setupExternalDropInteraction()
+        // On iPad the whole window takes dropped files (see `RecordFileDropController`).
+        if !AppCapabilities.usesPadLayout {
+            setupExternalDropInteraction()
+        }
         emptyState.install(on: tableView)
         closeDetailOfDeletedRecords()
     }
@@ -182,7 +202,7 @@ class ScannerViewController: ObjectListViewController<ScanStore>,
                 animated: true
             )
         } else {
-            navigationItem.setRightBarButtonItems([scanBarButton], animated: true)
+            navigationItem.setRightBarButtonItems([primaryBarButton], animated: true)
         }
     }
 
@@ -323,7 +343,11 @@ class ScannerViewController: ObjectListViewController<ScanStore>,
         _: UITableView,
         canHandle session: UIDropSession
     ) -> Bool {
-        session.hasItemsConforming(toTypeIdentifiers: [UTType.cenfc.identifier])
+        // On iPad the whole window takes dropped files (see `RecordFileDropController`).
+        if AppCapabilities.usesPadLayout {
+            return session.localDragSession != nil
+        }
+        return session.hasItemsConforming(toTypeIdentifiers: [UTType.cenfc.identifier])
             || session.localDragSession != nil
     }
 
@@ -397,7 +421,7 @@ class ScannerViewController: ObjectListViewController<ScanStore>,
         configureTrailingBarButtonItems items: inout [UIBarButtonItem]
     ) {
         items.removeAll()
-        items.append(scanBarButton)
+        items.append(primaryBarButton)
     }
 
     func objectListViewController(

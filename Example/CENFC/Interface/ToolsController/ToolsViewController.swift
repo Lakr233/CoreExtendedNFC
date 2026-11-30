@@ -4,14 +4,23 @@ import Then
 import UIKit
 
 class ToolsViewController: StackScrollController {
-    private struct ToolItem {
+    struct ToolItem {
         let icon: String
         let title: String
         let subtitle: String
+        /// Whether the tool reads a card, so it is hidden where NFC cannot be read.
+        var needsCard = false
         let viewController: () -> UIViewController
     }
 
-    private let tools: [ToolItem] = [
+    /// The tools this device can use: those that read a card only where NFC can be read.
+    static func availableTools(canReadNFC: Bool = AppCapabilities.canReadNFC) -> [ToolItem] {
+        allTools.filter { canReadNFC || !$0.needsCard }
+    }
+
+    private let tools = ToolsViewController.availableTools()
+
+    private static let allTools: [ToolItem] = [
         ToolItem(
             icon: "arrow.left.arrow.right",
             title: String(localized: "Hex Converter"),
@@ -46,6 +55,7 @@ class ToolsViewController: StackScrollController {
             icon: "creditcard",
             title: String(localized: "Transit Balance"),
             subtitle: String(localized: "Read balance from transit cards (Suica, T-Money, T-Union)"),
+            needsCard: true,
             viewController: { TransitBalanceViewController() }
         ),
     ]
@@ -174,6 +184,7 @@ class ToolsViewController: StackScrollController {
     // MARK: - Tools Section
 
     private func buildToolsSection() {
+        guard !tools.isEmpty else { return }
         addSectionHeader(String(localized: "Tools"))
 
         for tool in tools {
