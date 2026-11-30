@@ -8498,6 +8498,70 @@
           }
         }
       }
+    },
+    "Export records from CENFC on your iPhone, then import them here or drag them in." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export records from CENFC on your iPhone, then import them here or drag them in."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPhone 上用 CENFC 导出记录，再在这里导入，或者直接拖进来。"
+          }
+        }
+      }
+    },
+    "Drop to Import" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop to Import"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "松手导入"
+          }
+        }
+      }
+    },
+    "Only records exported from CENFC can be imported." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only records exported from CENFC can be imported."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只能导入从 CENFC 导出的记录。"
+          }
+        }
+      }
+    },
+    "View and inspect NFC records exported from your iPhone. Everything stays on this device." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View and inspect NFC records exported from your iPhone. Everything stays on this device."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看和分析从 iPhone 导出的 NFC 记录，全部留在这台设备上。"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

@@ -11,6 +11,47 @@ class DumpViewController: ObjectListViewController<DumpStore>,
 {
     // MARK: - Bar Buttons
 
+    /// The sort options, in the dump menu and in the Import from File menu.
+    private lazy var sortSection: UIMenu = {
+        let sortMenu = UIMenu(
+            title: String(localized: "Sort By"),
+            image: UIImage(systemName: "arrow.up.arrow.down"),
+            children: [
+                UIAction(
+                    title: String(localized: "Date (Newest First)"),
+                    image: UIImage(systemName: "calendar")
+                ) { _ in DumpStore.shared.sort { $0.date > $1.date } },
+                UIAction(
+                    title: String(localized: "Date (Oldest First)"),
+                    image: UIImage(systemName: "calendar.badge.clock")
+                ) { _ in DumpStore.shared.sort { $0.date < $1.date } },
+                UIAction(
+                    title: String(localized: "Card Type"),
+                    image: UIImage(systemName: "textformat")
+                ) { _ in
+                    DumpStore.shared.sort { $0.dump.cardInfo.type.description.localizedCaseInsensitiveCompare($1.dump.cardInfo.type.description) == .orderedAscending }
+                },
+                UIAction(
+                    title: String(localized: "UID"),
+                    image: UIImage(systemName: "number")
+                ) { _ in DumpStore.shared.sort { $0.dump.cardInfo.uid.hexDump < $1.dump.cardInfo.uid.hexDump } },
+            ]
+        )
+
+        return UIMenu(options: .displayInline, children: [sortMenu])
+    }()
+
+    /// The list's primary button: Dump where NFC can be read, Import from File elsewhere.
+    private var primaryBarButton: UIBarButtonItem {
+        AppCapabilities.canReadNFC ? dumpBarButton : importBarButton
+    }
+
+    private lazy var importBarButton = UIBarButtonItem.importFromFile(
+        menu: UIMenu(children: [sortSection])
+    ) { [weak self] in
+        self?.presentImportPicker()
+    }
+
     private lazy var dumpBarButton: UIBarButtonItem = {
         let protocolActions: [UIMenuElement] = [
             UIAction(
@@ -40,33 +81,6 @@ class DumpViewController: ObjectListViewController<DumpStore>,
                 image: UIImage(systemName: "square.and.arrow.down")
             ) { [weak self] _ in self?.presentImportPicker() },
         ])
-
-        let sortMenu = UIMenu(
-            title: String(localized: "Sort By"),
-            image: UIImage(systemName: "arrow.up.arrow.down"),
-            children: [
-                UIAction(
-                    title: String(localized: "Date (Newest First)"),
-                    image: UIImage(systemName: "calendar")
-                ) { _ in DumpStore.shared.sort { $0.date > $1.date } },
-                UIAction(
-                    title: String(localized: "Date (Oldest First)"),
-                    image: UIImage(systemName: "calendar.badge.clock")
-                ) { _ in DumpStore.shared.sort { $0.date < $1.date } },
-                UIAction(
-                    title: String(localized: "Card Type"),
-                    image: UIImage(systemName: "textformat")
-                ) { _ in
-                    DumpStore.shared.sort { $0.dump.cardInfo.type.description.localizedCaseInsensitiveCompare($1.dump.cardInfo.type.description) == .orderedAscending }
-                },
-                UIAction(
-                    title: String(localized: "UID"),
-                    image: UIImage(systemName: "number")
-                ) { _ in DumpStore.shared.sort { $0.dump.cardInfo.uid.hexDump < $1.dump.cardInfo.uid.hexDump } },
-            ]
-        )
-
-        let sortSection = UIMenu(options: .displayInline, children: [sortMenu])
 
         let scanMenu = UIMenu(children: protocolActions + [specificProtocols, importAction, sortSection])
 
@@ -104,7 +118,9 @@ class DumpViewController: ObjectListViewController<DumpStore>,
         action: #selector(exportSelected)
     ).accessibilityLabeled(String(localized: "Export"))
 
-    private let emptyState = EmptyStateView.scan()
+    private lazy var emptyState = EmptyStateView.recordList { [weak self] in
+        self?.presentImportPicker()
+    }
     private let nfcTask = SingleTaskRunner()
     private var cancellables = Set<AnyCancellable>()
 
@@ -171,7 +187,7 @@ class DumpViewController: ObjectListViewController<DumpStore>,
                 animated: true
             )
         } else {
-            navigationItem.setRightBarButtonItems([dumpBarButton], animated: true)
+            navigationItem.setRightBarButtonItems([primaryBarButton], animated: true)
         }
     }
 
@@ -321,7 +337,7 @@ class DumpViewController: ObjectListViewController<DumpStore>,
         configureTrailingBarButtonItems items: inout [UIBarButtonItem]
     ) {
         items.removeAll()
-        items.append(dumpBarButton)
+        items.append(primaryBarButton)
     }
 
     func objectListViewController(

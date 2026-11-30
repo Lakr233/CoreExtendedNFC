@@ -49,7 +49,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// Lands on the Scanner tab, where the App Clip's one task (scan a card) lives.
     /// Routing the same link again changes nothing.
     private func route(_: ClipInvocation) {
-        (window?.rootViewController as? TabBarController)?.selectedIndex = 0
+        (window?.rootViewController as? TabBarController)?.selectTab(at: 0)
     }
 
     func sceneWillResignActive(_: UIScene) {
@@ -85,6 +85,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             // A file that is not imported must not stay in Documents/Inbox.
             guard let destination, open(url, at: destination) else {
                 ImportFileReader.removeIfInInbox(url)
+                // Where records only arrive as files, say why nothing was imported.
+                if destination == nil, !AppCapabilities.canReadNFC {
+                    window?.rootViewController?.presentNotACENFCRecordAlert()
+                }
                 return
             }
         }
@@ -94,37 +98,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// - Returns: Whether an import screen took the file (it then deletes the Inbox copy).
     private func open(_ url: URL, at destination: OpenURLDestination) -> Bool {
         guard let tabBar = window?.rootViewController as? TabBarController else { return false }
-
-        switch destination {
-        case .scanner:
-            guard let scanner: ScannerViewController = showList(in: tabBar, at: 0) else { return false }
-            scanner.importFile(at: url)
-        case .ndef:
-            guard let ndef: NDEFViewController = showList(in: tabBar, at: 2) else { return false }
-            ndef.importFile(at: url)
-        case .passport:
-            guard let passport: PassportViewController = showList(in: tabBar, at: 3) else { return false }
-            passport.importFile(at: url)
-        }
-        return true
-    }
-
-    /// Selects the tab at `index` and brings its list back: pops the list's
-    /// navigation stack to the root and puts the placeholder back in the detail
-    /// column of the tab's split view.
-    /// - Returns: The list screen, or `nil` when the tab is not a `List` list.
-    private func showList<List: UIViewController>(in tabBar: TabBarController, at index: Int) -> List? {
-        guard let viewControllers = tabBar.viewControllers, viewControllers.indices.contains(index) else {
-            return nil
-        }
-        let tab = viewControllers[index]
-        let split = tab as? UISplitViewController
-        guard let nav = split?.recordListNavigationController ?? (tab as? UINavigationController),
-              let list = nav.viewControllers.first as? List
-        else { return nil }
-        tabBar.selectedIndex = index
-        nav.popToRootViewController(animated: false)
-        split?.showRecordPlaceholder()
-        return list
+        return tabBar.openRecordFile(url, at: destination)
     }
 }

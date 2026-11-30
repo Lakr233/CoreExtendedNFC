@@ -77,7 +77,8 @@ class CardDetailViewController: StackScrollController, RecordDetailScreen {
                 },
             ]
 
-            if record.cardInfo.type.isOperableOnIOS {
+            // Raw communication talks to the card, so it needs NFC.
+            if record.cardInfo.type.isOperableOnIOS, AppCapabilities.canReadNFC {
                 menuItems.append(UIAction(
                     title: String(localized: "Raw Communication"),
                     image: UIImage(systemName: "terminal")

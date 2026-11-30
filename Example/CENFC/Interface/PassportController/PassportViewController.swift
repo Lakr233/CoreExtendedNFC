@@ -10,7 +10,9 @@ class PassportViewController: UIViewController, PrivacySensitiveScreen {
     nonisolated enum Section { case main }
 
     private let tableView = UITableView(frame: .zero, style: .plain)
-    private let emptyState = EmptyStateView.scan()
+    private lazy var emptyState = EmptyStateView.recordList { [weak self] in
+        self?.presentImportPicker()
+    }
     private var dataSource: ReorderableTableViewDiffableDataSource<Section, UUID>!
 
     private var currentSearchText: String {
@@ -25,14 +27,8 @@ class PassportViewController: UIViewController, PrivacySensitiveScreen {
         appliedSearchText.isEmpty && currentSearchText.isEmpty
     }
 
-    private lazy var scanBarButton: UIBarButtonItem = {
-        let importAction = UIMenu(options: .displayInline, children: [
-            UIAction(
-                title: String(localized: "Import from File"),
-                image: UIImage(systemName: "square.and.arrow.down")
-            ) { [weak self] _ in self?.presentImportPicker() },
-        ])
-
+    /// The sort options, in the read menu and in the Import from File menu.
+    private lazy var sortSection: UIMenu = {
         let sortMenu = UIMenu(
             title: String(localized: "Sort By"),
             image: UIImage(systemName: "arrow.up.arrow.down"),
@@ -79,7 +75,28 @@ class PassportViewController: UIViewController, PrivacySensitiveScreen {
             ]
         )
 
-        let sortSection = UIMenu(options: .displayInline, children: [sortMenu])
+        return UIMenu(options: .displayInline, children: [sortMenu])
+    }()
+
+    /// The list's primary button: Read Passport where NFC can be read, Import
+    /// from File elsewhere (the MRZ screen is then out of reach).
+    private var primaryBarButton: UIBarButtonItem {
+        AppCapabilities.canReadNFC ? scanBarButton : importBarButton
+    }
+
+    private lazy var importBarButton = UIBarButtonItem.importFromFile(
+        menu: UIMenu(children: [sortSection])
+    ) { [weak self] in
+        self?.presentImportPicker()
+    }
+
+    private lazy var scanBarButton: UIBarButtonItem = {
+        let importAction = UIMenu(options: .displayInline, children: [
+            UIAction(
+                title: String(localized: "Import from File"),
+                image: UIImage(systemName: "square.and.arrow.down")
+            ) { [weak self] _ in self?.presentImportPicker() },
+        ])
 
         let scanMenu = UIMenu(children: [importAction, sortSection])
 
@@ -189,7 +206,7 @@ class PassportViewController: UIViewController, PrivacySensitiveScreen {
     }
 
     private func setupNavBar() {
-        navigationItem.rightBarButtonItem = scanBarButton
+        navigationItem.rightBarButtonItem = primaryBarButton
     }
 
     private func setupSearch() {
@@ -230,7 +247,7 @@ class PassportViewController: UIViewController, PrivacySensitiveScreen {
                 animated: true
             )
         } else {
-            navigationItem.setRightBarButtonItems([scanBarButton], animated: true)
+            navigationItem.setRightBarButtonItems([primaryBarButton], animated: true)
         }
     }
 

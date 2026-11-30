@@ -69,6 +69,8 @@ class NDEFEditorViewController: StackScrollController, RecordDetailScreen, Closi
     }
 
     private func setupNavButtons() {
+        // Writing needs NFC; without it the top right stays empty.
+        guard AppCapabilities.canReadNFC else { return }
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             image: UIImage(systemName: "square.and.arrow.down.on.square"),
             style: .plain,
