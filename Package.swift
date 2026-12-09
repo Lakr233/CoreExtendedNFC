@@ -15,7 +15,7 @@ let package = Package(
         ),
     ],
     dependencies: [
-        .package(url: "https://github.com/Lakr233/openssl-spm.git", from: "3.6.1"),
+        .package(url: "https://github.com/Lakr233/openssl-spm.git", from: "4.1.1"),
     ],
     targets: [
         .target(

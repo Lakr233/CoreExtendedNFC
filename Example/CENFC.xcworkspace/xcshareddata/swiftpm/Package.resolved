@@ -1,5 +1,5 @@
 {
-  "originHash" : "f28677f44333cd5f9ee932607c638c57ee36de7a076ef85f519db42570433e92",
+  "originHash" : "44a9fc4ed876d62a8d979e8236b020c9486b3c717589e9e0220bd48670ee3426",
   "pins" : [
     {
       "identity" : "colorfulx",
@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Lakr233/openssl-spm.git",
       "state" : {
-        "revision" : "9f3b525d960fe71e534482310e96cd9c4f2faa17",
-        "version" : "3.6.2"
+        "revision" : "163584b11ee6610dcd6be594c136103d31b6afb8",
+        "version" : "4.1.1"
       }
     },
     {
