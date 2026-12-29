@@ -170,7 +170,7 @@ struct PassportReverificationCacheTests {
         #expect(aaRow.value == String(localized: "Fallback"))
         // BAC, PACE and CA stay unverified.
         #expect(rows.filter { !$0.isActiveAuthentication && !$0.isPassiveAuthentication }.allSatisfy {
-            $0.value == String(localized: "Imported, not re-verified")
+            $0.value == String(localized: "Not re-verified")
         })
         // The digest covers the stored AA result.
         #expect(PassportReverificationCache.digest(of: record.passport)
@@ -186,7 +186,7 @@ struct PassportReverificationCacheTests {
         #expect(noAA.activeAuthentication == nil)
         let noAARow = try #require(PassportDetailViewController.securityRows(for: withoutAA, reverified: noAA)
             .first { $0.isActiveAuthentication })
-        #expect(noAARow.value == String(localized: "Imported, not re-verified"))
+        #expect(noAARow.value == String(localized: "Not re-verified"))
     }
 
     @Test
@@ -297,7 +297,7 @@ struct PassportSecurityTextTests {
         let rows = PassportDetailViewController.securityRows(for: PassportRecord(from: passport))
         #expect(rows.allSatisfy { $0.value != detail })
         #expect(rows.first { $0.isPassiveAuthentication }?.value
-            == String(localized: "Hashes match; Document Signer certificate not validated to a trusted CSCA"))
+            == String(localized: "Hashes match, issuer not verified"))
         #expect(rows.first { $0.title == String(localized: "BAC") }?.value == String(localized: "Failed"))
 
         let imported = PassportDetailViewController.securityRows(

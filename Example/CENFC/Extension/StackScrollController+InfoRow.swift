@@ -3,8 +3,8 @@ import SPIndicator
 import UIKit
 
 extension StackScrollController {
-    /// Adds a row showing `value` beside its title, or under it when it is too
-    /// long to fit there. `descriptionStyle` overrides the page's
+    /// Adds a row showing `value` beside its title, or under it when the two do
+    /// not fit beside each other. `descriptionStyle` overrides the page's
     /// `descriptionStyle` for this row, for an explanation people must read.
     func addInfoRow(
         icon: String,

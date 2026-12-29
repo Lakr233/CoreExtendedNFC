@@ -31,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `MemoryDump.localizedTechnicalSummaryLines` gives the same summary as lines for display: the size ("16 pages, 64 bytes"), then the NDEF records ("1 NDEF record").
 - `NDEFRecord.displayValue` for a Smart Poster reads "Title (URI)" instead of "Title · URI". Without a title it is the URI alone, not "Untitled · URI".
 - **Example app:** no UI text is joined with " · " or " • " any more. The dump list shows the date and the summary on separate lines, the passport list the document number and the date, and transit transactions the entry, exit and bus on separate lines. The log list reads "time [level] source".
+- **Example app:** the security report says "Signature valid, issuer not verified", "Hashes match, issuer not verified" and "Not re-verified" instead of three longer texts.
 - `CardInfoRefiner.detectByProbing(transport:)` is now `async throws`; direct callers need `try`.
 
 ### Fixed
@@ -57,6 +58,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Example app:** an address that already has its scheme (`https://…`, `tel:…`) is saved as it is in the URI editor. The chosen prefix was put in front of it, which gave `https://https://…`.
 - **Example app:** records scanned from one tag are listed in the order of the tag, and selected records are written from top to bottom of the list.
 - **Example app:** Raw Communication sends APDUs to every card reached over ISO 7816, such as unidentified smart cards, which refused the raw bytes it sent before.
+- **Example app:** titles are no longer cut off beside their value, such as "Active Authentica…" on the passport page. When both do not fit beside each other the value goes under the title, and a title wider than the row (large text sizes) wraps. Korean values with large text no longer run over their title.
 - **Passport:** Passive Authentication accepts the EF.SOD encodings of three countries whose genuine passports were reported as failed. The signature, the data group hashes and the certification path are checked as before.
   - China: id-data (`1.2.840.113549.1.7.1`) as eContentType. The signed contentType attribute must still have the same value. New: `SODParser.idDataOID`, `SODParser.eContentTypeOIDs`.
   - New Zealand: indefinite lengths in the CMS structure. New: `ASN1Parser.replacingIndefiniteLengths(in:)`.
