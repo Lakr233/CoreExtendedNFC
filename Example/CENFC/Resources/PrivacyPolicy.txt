@@ -28,7 +28,7 @@ If you choose Fill In with Camera, this app uses the camera to read the machine-
 
 Local Storage
 
-Scan records, memory dumps, NDEF records, and passport records are stored as files in the app's local document directory on your device. Every successful card scan, memory dump, and passport read is saved automatically so it appears in the app's lists; NDEF records are saved when you create, scan, or import them. These files:
+Scan records, memory dumps, NDEF records, and passport records are stored as files in the app's local document directory on your device. Every successful card scan and memory dump is saved automatically so it appears in the app's lists. A passport read is saved automatically once the personal information has been read, even if the rest could not be read; if you cancel, nothing is saved. NDEF records are saved when you create, scan, or import them. These files:
 
 - Remain on your device; the app never uploads them
 - Are accessible only by this app (protected by the iOS app sandbox)
@@ -46,7 +46,7 @@ When reading electronic travel documents (e-passports), the app may process sens
 
 - Processed locally on your device only
 - Never transmitted over any network
-- Saved automatically as a passport record after each successful read, so you can view it again later
+- Saved automatically as a passport record once the personal information has been read, even if the rest could not be read, so you can view it again later
 - Protected by iOS Data Protection and excluded from iCloud and computer backups
 - Hidden from the app switcher while a passport screen is open
 - Removed when you delete the record or uninstall the app
