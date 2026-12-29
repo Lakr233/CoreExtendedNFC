@@ -161,7 +161,15 @@ class PassportDetailViewController: StackScrollController, PrivacySensitiveScree
     // MARK: - Face Photo
 
     private func buildFaceSection() {
-        guard record.passport.resolvedFaceImageData != nil else { return }
+        if record.isPhotoMissing {
+            addSectionHeader(String(localized: "Photo"))
+            addInfoRow(
+                icon: "exclamationmark.triangle",
+                title: DataGroupId.dg2.name,
+                value: String(localized: "Not read")
+            )
+        }
+        guard record.passport.resolvedFaceImageData != nil || record.passport.rawDataGroups[.dg2] != nil else { return }
         stackView.addArrangedSubview(facePlaceholder)
         if let previews {
             showFaceImage(previews)
@@ -181,8 +189,6 @@ class PassportDetailViewController: StackScrollController, PrivacySensitiveScree
     }
 
     private func buildFaceRows(_ previews: DecodedPreviews) {
-        guard let previewPayload = previews.payloads[.dg2] else { return }
-
         addSectionHeader(String(localized: "Photo"))
 
         if let image = previews.faceImage {
@@ -195,7 +201,7 @@ class PassportDetailViewController: StackScrollController, PrivacySensitiveScree
             }
             imageView.snp.makeConstraints { $0.height.equalTo(180) }
             stackView.addArrangedSubviewWithMargin(imageView) { $0.top = 8; $0.bottom = 8 }
-        } else {
+        } else if let previewPayload = previews.payloads[.dg2] {
             addInfoRow(
                 icon: "photo",
                 title: String(localized: "Open Photo Preview"),
@@ -210,6 +216,15 @@ class PassportDetailViewController: StackScrollController, PrivacySensitiveScree
                         self?.previewImage(previewPayload, name: DataGroupId.dg2.name)
                     },
                 ]
+            )
+        } else {
+            let size = record.passport.rawDataGroups[.dg2]?.count ?? 0
+            addInfoRow(
+                icon: "photo",
+                title: DataGroupId.dg2.name,
+                description: String(localized: "This photo cannot be shown here."),
+                descriptionStyle: .full,
+                value: String(localized: "\(String(size)) bytes")
             )
         }
         stackView.addArrangedSubview(SeparatorView())

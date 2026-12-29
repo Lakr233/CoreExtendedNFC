@@ -43,6 +43,7 @@ open class PassportReader: @unchecked Sendable {
         trustAnchorsDER: [Data] = [],
         onProgress: (@Sendable (String) -> Void)? = nil
     ) async throws -> PassportModel {
+        let startedAt = ProcessInfo.processInfo.systemUptime
         NFCLog.info("Starting passport read: DGs=\(dataGroups.map(\.name).joined(separator: ","))", source: "Passport")
         var cardAccessRaw: Data?
         var cardAccess: SecurityInfos?
@@ -102,6 +103,7 @@ open class PassportReader: @unchecked Sendable {
         // so an unsupported first entry does not rule PACE out.
         onProgress?(String(localized: "Connecting to passport…", bundle: .module))
         var smTransport: SecureMessagingTransport?
+        var usedPACEInfo: PACEInfo?
         if let cardAccess, cardAccess.supportsPACE, PACEHandler.selectPACEInfo(from: cardAccess) == nil {
             let reasons = cardAccess.paceInfos.compactMap(PACEHandler.unsupportedReason(for:))
             paceStage = PassportSecurityStageResult(
@@ -118,6 +120,7 @@ open class PassportReader: @unchecked Sendable {
                     mrzKey: mrzKey,
                     transport: transport
                 )
+                usedPACEInfo = paceInfo
                 paceStage = PassportSecurityStageResult(
                     status: .succeeded,
                     detail: "PACE completed and established secure messaging."
@@ -163,51 +166,69 @@ open class PassportReader: @unchecked Sendable {
         // list is the authoritative index on LDS 1.8 chips, and COM may be incomplete).
         // Selecting an absent file draws a
         // plain 6A82, and ICAO 9303-11 §9.8 lets the chip end secure messaging on any
-        // unprotected reply. DG1 follows, then the other non-EAC data groups, then
-        // DG15 and Active Authentication; EAC-protected DG3/DG4 (likely a plain 6982
-        // under BAC/PACE) go last, so an ICAO-strict chip ending the session there
-        // cannot cost DG1/DG2/SOD or Active Authentication.
+        // unprotected reply. DG1 follows, then the other non-EAC data groups with the
+        // images last, then DG15 and Active Authentication; EAC-protected DG3/DG4
+        // (likely a plain 6982 under BAC/PACE) go last, so an ICAO-strict chip ending the
+        // session there cannot cost DG1/DG2/SOD or Active Authentication.
         var session = DataGroupReadSession(transport: smTransport)
         let readOrder = Self.readOrder(for: dataGroups)
         let eacPass = readOrder.filter(Self.isEACProtected)
         let mainPass = readOrder.filter { !Self.isEACProtected($0) }
         var step = 0
+        var recovery = PassportReadRecovery(
+            reader: self,
+            mrzKey: mrzKey,
+            paceInfo: usedPACEInfo,
+            startedAt: startedAt,
+            onProgress: onProgress
+        )
 
         // EF.COM alone never rules a data group out (it may be incomplete). When COM
         // omits one and the SOD was not requested, the SOD is read once as the
         // authoritative index; it is then kept in the model like any other file.
         func readSODIndexIfNeeded(before dgId: DataGroupId) async throws {
             guard session.needsSODIndex(before: dgId) else { return }
-            onProgress?(String(localized: "Reading security data…", bundle: .module))
-            try await session.read(.sod) { try await readDataGroup(.sod, transport: smTransport) }
+            let message = String(localized: "Reading security data…", bundle: .module)
+            try await recovery.read(.sod, message: message, into: &session)
+        }
+
+        // A data group that broke off may have ended the session; the next one the chip has
+        // gets a new session when the tag can be connected again.
+        func shouldSelect(_ dgId: DataGroupId) async throws -> Bool {
+            try Task.checkCancellation()
+            try await readSODIndexIfNeeded(before: dgId)
+            if session.isListed(dgId) != false, !Self.isEACProtected(dgId) {
+                try await recovery.reconnectIfEnded(&session)
+            }
+            return session.shouldSelect(dgId)
         }
 
         for dgId in mainPass {
-            try Task.checkCancellation()
             step += 1
-            try await readSODIndexIfNeeded(before: dgId)
-            guard session.shouldSelect(dgId) else { continue }
-            onProgress?(String(localized: "Reading \(dgId.name) (\(step)/\(readOrder.count))…", bundle: .module))
-            try await session.read(dgId) { try await readDataGroup(dgId, transport: smTransport) }
+            guard try await shouldSelect(dgId) else { continue }
+            let message = String(localized: "Reading \(dgId.name) (\(step)/\(readOrder.count))…", bundle: .module)
+            try await recovery.read(dgId, message: message, into: &session)
         }
 
         // Step 4: If AA was requested but DG15 wasn't in the list, read it when present.
         if performActiveAuth, !readOrder.contains(.dg15) {
             try await readSODIndexIfNeeded(before: .dg15)
         }
-        if performActiveAuth, !readOrder.contains(.dg15), session.isListed(.dg15) ?? true,
-           session.secureMessagingEnded == nil
-        {
+        if performActiveAuth, !readOrder.contains(.dg15), session.isListed(.dg15) ?? true {
             try Task.checkCancellation()
-            onProgress?(String(localized: "Reading chip key…", bundle: .module))
-            try await session.read(.dg15) { try await readDataGroup(.dg15, transport: smTransport) }
+            try await recovery.reconnectIfEnded(&session)
+            if session.secureMessagingEnded == nil {
+                let message = String(localized: "Reading chip key…", bundle: .module)
+                try await recovery.read(.dg15, message: message, into: &session)
+            }
         }
 
         // Step 5: Active Authentication, before any EAC data group can end the session.
         //
         // Once DG15 is present, anything short of a valid signature is a failed stage,
         // never a skipped one: a clone without the AA private key can refuse INTERNAL
-        // AUTHENTICATE (or drop secure messaging) at will.
+        // AUTHENTICATE (or drop secure messaging) at will. Only a lost tag or reader
+        // session leaves the stage open.
         var activeAuthResult: ActiveAuthenticationResult?
         var activeAuthFailure: String?
         let activeAuthPublicKey = session.rawDataGroups[.dg15].flatMap { try? DG15Parser.parse($0) }
@@ -216,14 +237,18 @@ open class PassportReader: @unchecked Sendable {
         // read only when listed: selecting an absent file can end the session before AA.
         if performActiveAuth, case .ecdsa = activeAuthPublicKey, session.status[.dg14] == nil {
             try await readSODIndexIfNeeded(before: .dg14)
-            if session.isListed(.dg14) == true, session.secureMessagingEnded == nil {
+            if session.isListed(.dg14) == true {
                 try Task.checkCancellation()
-                onProgress?(String(localized: "Reading security data…", bundle: .module))
-                try await session.read(.dg14) { try await readDataGroup(.dg14, transport: smTransport) }
+                try await recovery.reconnectIfEnded(&session)
+                if session.secureMessagingEnded == nil {
+                    let message = String(localized: "Reading security data…", bundle: .module)
+                    try await recovery.read(.dg14, message: message, into: &session)
+                }
             }
         }
 
         if performActiveAuth, let publicKey = activeAuthPublicKey {
+            try await recovery.reconnectIfEnded(&session)
             if let reason = session.secureMessagingEnded {
                 activeAuthFailure = "Active Authentication could not run although DG15 is present: secure messaging "
                     + "ended before INTERNAL AUTHENTICATE (\(reason)), so the chip's authenticity is unproven."
@@ -235,10 +260,11 @@ open class PassportReader: @unchecked Sendable {
                         publicKey: publicKey,
                         subjectPublicKeyInfo: session.rawDataGroups[.dg15].flatMap(DG15Parser.subjectPublicKeyInfo),
                         securityInfos: session.rawDataGroups[.dg14].flatMap { try? DG14Parser.parse($0) },
-                        transport: smTransport
+                        transport: session.transport
                     )
+                } catch where recovery.isLoss(error) {
+                    try recovery.stop(after: error, in: &session)
                 } catch {
-                    if isSessionTerminating(error) { throw error }
                     if case let NFCError.unexpectedStatusWord(sw1, sw2) = error {
                         // A plain status word to INTERNAL AUTHENTICATE is a refusal: a genuine
                         // chip with DG15 signs the challenge.
@@ -248,7 +274,7 @@ open class PassportReader: @unchecked Sendable {
                                 + "(unprotected SW=\(String(format: "%02X%02X", sw1, sw2)))",
                             status: .commandFailed
                         )
-                    } else if let reason = await smTransport.sessionEndedReason {
+                    } else if let reason = await session.transport.sessionEndedReason {
                         activeAuthResult = ActiveAuthenticationResult(
                             success: false,
                             details: "The chip refused INTERNAL AUTHENTICATE although DG15 is present: "
@@ -263,7 +289,7 @@ open class PassportReader: @unchecked Sendable {
                         )
                     }
                 }
-                if let reason = await smTransport.sessionEndedReason {
+                if let reason = await session.transport.sessionEndedReason {
                     session.markSecureMessagingEnded(reason)
                 }
             }
@@ -271,21 +297,20 @@ open class PassportReader: @unchecked Sendable {
 
         // Step 6: EAC-protected data groups last.
         for dgId in eacPass {
-            try Task.checkCancellation()
             step += 1
-            try await readSODIndexIfNeeded(before: dgId)
-            guard session.shouldSelect(dgId) else { continue }
-            onProgress?(String(localized: "Reading \(dgId.name) (\(step)/\(readOrder.count))…", bundle: .module))
-            try await session.read(dgId) { try await readDataGroup(dgId, transport: smTransport) }
+            guard try await shouldSelect(dgId) else { continue }
+            let message = String(localized: "Reading \(dgId.name) (\(step)/\(readOrder.count))…", bundle: .module)
+            try await recovery.read(dgId, message: message, into: &session)
         }
 
         // A read that could not deliver anything, or not the mandatory DG1 when it was
         // requested, is a failed read, not a partial one.
-        if let failure = session.firstFailure, session.rawDataGroups.isEmpty {
+        let failure = recovery.loss ?? session.firstFailure
+        if let failure, session.rawDataGroups.isEmpty {
             throw failure
         }
         if readOrder.contains(.dg1), session.rawDataGroups[.dg1] == nil {
-            throw session.firstFailure ?? NFCError.dataGroupNotAvailable(
+            throw failure ?? NFCError.dataGroupNotAvailable(
                 "DG1 (MRZ) was requested but not read: \(session.status[.dg1]?.detail ?? "not selected")"
             )
         }
@@ -302,7 +327,22 @@ open class PassportReader: @unchecked Sendable {
             dataGroupReadStatus: session.status
         )
 
-        let activeAuthenticationStage: PassportSecurityStageResult = if performActiveAuth, let activeAuthFailure {
+        // Whether the tag or the reader session was lost before Active Authentication had its
+        // answer. That says nothing about the chip, unlike a DG15 the chip does not return.
+        let hasLostActiveAuth = switch session.status[.dg15]?.state {
+        case _ where recovery.loss == nil || activeAuthResult != nil: false
+        case .read: activeAuthPublicKey != nil
+        case .notRead: true
+        case nil: session.isListed(.dg15) != false
+        case .failed, .unavailable, .notPresent: false
+        }
+        let activeAuthenticationStage: PassportSecurityStageResult = if performActiveAuth, hasLostActiveAuth {
+            PassportSecurityStageResult(
+                status: .pending,
+                detail: "Active Authentication was not completed because the connection to the chip was lost "
+                    + "(\(recovery.loss?.localizedDescription ?? "")). The chip's authenticity is unproven."
+            )
+        } else if performActiveAuth, let activeAuthFailure {
             PassportSecurityStageResult(status: .failed, detail: activeAuthFailure)
         } else {
             Self.activeAuthenticationStage(
@@ -339,6 +379,21 @@ open class PassportReader: @unchecked Sendable {
 
     // MARK: - Steps
 
+    /// Open secure messaging again after the tag was connected again, the way it worked the
+    /// first time: PACE with `paceInfo`, or BAC when that is `nil`.
+    func repeatChipAccess(mrzKey: String, paceInfo: PACEInfo?) async throws -> SecureMessagingTransport {
+        guard let paceInfo else {
+            try await selectPassportApplication(transport: transport)
+            return try await BACHandler.performBAC(mrzKey: mrzKey, transport: transport)
+        }
+        // CoreNFC selects the eMRTD application when it finds the tag; PACE belongs to the
+        // Master File (ICAO 9303-11 §4.2).
+        try await selectMasterFile(transport: transport)
+        let secured = try await PACEHandler.performPACE(paceInfo: paceInfo, mrzKey: mrzKey, transport: transport)
+        try await selectPassportApplication(transport: secured)
+        return secured
+    }
+
     /// SELECT the eMRTD application (AID A0 00 00 02 47 10 01) over `transport`: the
     /// plain tag transport before BAC, or the PACE ``SecureMessagingTransport`` after
     /// PACE (ICAO 9303-11 §4.2). `P2 = 0C` asks for no response data, so a protected
@@ -370,7 +425,8 @@ open class PassportReader: @unchecked Sendable {
             )
         }
 
-        // Read the full file contents
+        // Read the full file contents, from where an earlier attempt stopped.
+        FileReadProgress.current?.withLock { $0.isSelected = $0.dataGroup == dgId }
         return try await readBinaryAll(transport: transport, maxLength: Self.maxFileLength(for: dgId))
     }
 
@@ -413,15 +469,98 @@ open class PassportReader: @unchecked Sendable {
 
     /// Read the entire contents of the currently selected EF using READ BINARY.
     ///
-    /// First reads the TLV header to determine the total length, then reads
-    /// in chunks of `PassportConstants.maxReadLength` bytes.
+    /// The TLV header gives the total length, then the file is read in pieces of
+    /// `PassportConstants.maxReadLength` bytes, or smaller ones when the chip refuses that
+    /// size. The result is exactly as long as the header says: a file that ends earlier is an
+    /// error, never a silently truncated data group.
     ///
-    /// Handles multi-byte length fields (0x81, 0x82, 0x83) by reading additional
-    /// header bytes if the initial 4-byte read doesn't contain the complete
-    /// tag + length header.
+    /// When ``readPassport(mrzKey:dataGroups:performActiveAuth:trustAnchorsDER:onProgress:)``
+    /// had to connect again in the middle of a data group, the bytes read before are kept and
+    /// only the rest is read.
     open func readBinaryAll(transport: any NFCTagTransport, maxLength: Int) async throws -> Data {
+        let progress = FileReadProgress.take()
+        let totalLength: Int
+        if let known = progress.withLock({ $0.totalLength }) {
+            totalLength = known
+        } else {
+            totalLength = try await readTotalLength(transport: transport, maxLength: maxLength, progress: progress)
+            progress.withLock { $0.totalLength = totalLength }
+        }
+
+        while true {
+            let (offset, usesLongB0) = progress.withLock { ($0.data.count, $0.usesLongB0) }
+            let remaining = totalLength - offset
+            guard remaining > 0 else { return progress.withLock { $0.data } }
+            try Task.checkCancellation()
+
+            progress.withLock { $0.commandCount += 1 }
+            do {
+                let chunk: Data
+                if usesLongB0 {
+                    let known = progress.withLock { Data($0.data.dropFirst(FileReadProgress.maxShortOffset)) }
+                    chunk = try await readRestWithLongB0(after: known, remaining: remaining, transport: transport)
+                } else {
+                    let length = progress.withLock { $0.nextPieceLength(remaining: remaining) }
+                    chunk = try await readBinaryChunk(offset: offset, length: length, transport: transport)
+                }
+                guard !chunk.isEmpty else {
+                    throw NFCError.dataGroupParseFailed(
+                        "Short read: READ BINARY at offset \(offset) returned no data (expected \(totalLength) bytes)"
+                    )
+                }
+                // Some chips ignore Le and also return what follows the TLV object.
+                progress.withLock { $0.data.append(chunk.prefix(remaining)) }
+            } catch {
+                // The chip refused this command but still talks to us: ask in another way.
+                let hasEnded = await (transport as? SecureMessagingTransport)?.isSessionEnded ?? false
+                guard !hasEnded, !isSessionTerminating(error), progress.withLock({ $0.changeReadCommand() }) else {
+                    throw error
+                }
+                NFCLog.info(
+                    "READ BINARY at offset \(offset) refused, asking differently: \(error.localizedDescription)",
+                    source: "Passport"
+                )
+            }
+        }
+    }
+
+    /// Read what is left past 32 KB with one `B0` from the largest offset it can address and a
+    /// long Le, for chips that do not know `B1`.
+    ///
+    /// The answer starts with bytes that were read before (`known`); they have to be the same.
+    private func readRestWithLongB0(
+        after known: Data,
+        remaining: Int,
+        transport: any NFCTagTransport
+    ) async throws -> Data {
+        let start = FileReadProgress.maxShortOffset
+        let response = try await transport.sendAPDU(CommandAPDU(
+            cla: 0x00,
+            ins: 0xB0,
+            p1: UInt8(start >> 8),
+            p2: UInt8(start & 0xFF),
+            expectedResponseLength: min(known.count + remaining, CommandAPDU.maxExpectedResponseLength)
+        ))
+        guard response.isSuccess || response.statusWord == 0x6282, response.data.starts(with: known) else {
+            throw NFCError.dataGroupParseFailed(
+                "Long READ BINARY at offset \(start) failed: SW=\(String(format: "%04X", response.statusWord))"
+            )
+        }
+        return Data(response.data.dropFirst(known.count))
+    }
+
+    /// Total length of the currently selected EF according to its TLV header.
+    ///
+    /// Handles multi-byte length fields (0x81 to 0x84) by reading additional header bytes when
+    /// the initial 4-byte read doesn't contain the complete tag + length header.
+    private func readTotalLength(
+        transport: any NFCTagTransport,
+        maxLength: Int,
+        progress: LockedValue<FileReadProgress>
+    ) async throws -> Int {
         // Read initial header bytes — 4 bytes covers tag (1-2) + short length (1)
         // but may not cover long-form lengths (0x82 = 3 bytes, 0x83 = 4 bytes)
+        progress.withLock { $0.commandCount += 1 }
         let headerAPDU = CommandAPDU.readBinaryChunk(offset: 0, length: 4)
         let headerResponse = try await sendMappingUnavailable(headerAPDU, transport: transport, context: "READ BINARY header")
 
@@ -462,7 +601,9 @@ open class PassportReader: @unchecked Sendable {
             let currentLen = headerData.count
             let moreAPDU = CommandAPDU.readBinaryChunk(offset: currentLen, length: 8)
             let moreResponse = try await transport.sendAPDU(moreAPDU)
-            guard moreResponse.isSuccess, !moreResponse.data.isEmpty else {
+            progress.withLock { $0.commandCount += 1 }
+            // 6282: a file shorter than its first 12 bytes still returns its data.
+            guard moreResponse.isSuccess || moreResponse.statusWord == 0x6282, !moreResponse.data.isEmpty else {
                 throw NFCError.dataGroupParseFailed("Failed to read additional header bytes (attempt \(attempt + 1))")
             }
             headerData.append(moreResponse.data)
@@ -481,36 +622,7 @@ open class PassportReader: @unchecked Sendable {
                 "TLV total length \(totalLength) exceeds the \(maxLength)-byte maximum for this file"
             )
         }
-
-        // Now read the complete file. The result must contain exactly `totalLength` bytes:
-        // a short or failed read is an error, never a silently truncated data group.
-        var fileData = Data()
-        fileData.reserveCapacity(min(totalLength, Self.smallFileMaxLength))
-        var offset = 0
-        let chunkSize = PassportConstants.maxReadLength
-
-        while offset < totalLength {
-            try Task.checkCancellation()
-            let remaining = totalLength - offset
-            let readLen = min(chunkSize, remaining)
-
-            let chunk = try await readBinaryChunk(offset: offset, length: readLen, transport: transport)
-            guard !chunk.isEmpty else {
-                throw NFCError.dataGroupParseFailed(
-                    "Short read: READ BINARY at offset \(offset) returned no data (expected \(totalLength) bytes)"
-                )
-            }
-            guard chunk.count <= remaining else {
-                throw NFCError.dataGroupParseFailed(
-                    "READ BINARY at offset \(offset) returned \(chunk.count) bytes, only \(remaining) remain"
-                )
-            }
-
-            fileData.append(chunk)
-            offset += chunk.count
-        }
-
-        return fileData
+        return totalLength
     }
 
     /// Read one chunk of the current EF at `offset`.
@@ -558,16 +670,21 @@ open class PassportReader: @unchecked Sendable {
         )
     }
 
-    /// Read EF.CardAccess from the Master File.
+    /// SELECT the Master File with the file identifier `3F00` or, when that is refused, without data.
     ///
-    /// Chips support SELECT MF with the file identifier `3F00`, without data, or not at all
-    /// (ICAO 9303-10 §3.6.1.1 recommends not using it). `3F00` goes first: some chips answer
-    /// the form without data with 9000 and do not select the Master File. EF.CardAccess is
-    /// selected even when both forms are refused.
-    open func readCardAccess(transport: any NFCTagTransport) async throws -> Data {
+    /// Chips support one form or the other, or none at all (ICAO 9303-10 §3.6.1.1 recommends
+    /// not using it). `3F00` goes first: some chips answer the form without data with 9000 and
+    /// do not select the Master File.
+    private func selectMasterFile(transport: any NFCTagTransport) async throws {
         if try await !transport.sendAPDU(.selectMasterFile()).isSuccess {
             _ = try await transport.sendAPDU(.selectMasterFileWithoutData())
         }
+    }
+
+    /// Read EF.CardAccess from the Master File. It is selected even when the chip refuses to
+    /// select the Master File.
+    open func readCardAccess(transport: any NFCTagTransport) async throws -> Data {
+        try await selectMasterFile(transport: transport)
 
         let selectCardAccessResponse = try await transport.sendAPDU(.selectEF(id: CardAccessParser.fileID))
         guard selectCardAccessResponse.isSuccess else {

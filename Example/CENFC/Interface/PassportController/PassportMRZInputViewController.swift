@@ -5,7 +5,19 @@ import Then
 import UIKit
 
 class PassportMRZInputViewController: StackScrollController, PrivacySensitiveScreen, ClosingAwareScreen {
-    var onPassportRead: ((PassportRecord) -> Void)?
+    /// Saves a record and returns the saved one.
+    var onPassportRead: ((PassportRecord) -> PassportRecord)?
+    /// Shows a saved record once the user is done on this screen.
+    var onFinish: ((PassportRecord) -> Void)?
+    /// Reads the chip with the given MRZ key, in a new NFC session each time.
+    var readChip: (String) async throws -> PassportModel = { mrzKey in
+        try await CoreExtendedNFC.readPassport(
+            mrzKey: mrzKey,
+            dataGroups: [.com, .dg1, .dg2, .dg7, .dg11, .dg12, .dg14, .dg15, .sod],
+            performActiveAuth: true,
+            message: String(localized: "Hold your iPhone near your passport")
+        )
+    }
 
     private lazy var documentNumberField: UITextField = makeTextField(
         placeholder: String(localized: "e.g. AA0000000"),
@@ -116,8 +128,12 @@ class PassportMRZInputViewController: StackScrollController, PrivacySensitiveScr
         )
 
         view.endEditing(true)
-        navigationItem.rightBarButtonItem?.isEnabled = false
+        startReading(mrzKey: mrzKey)
+    }
 
+    func startReading(mrzKey: String) {
+        guard !readTask.isRunning else { return }
+        navigationItem.rightBarButtonItem?.isEnabled = false
         readTask.run { [weak self] in
             await self?.readPassport(mrzKey: mrzKey)
         }
@@ -125,22 +141,38 @@ class PassportMRZInputViewController: StackScrollController, PrivacySensitiveScr
 
     private func readPassport(mrzKey: String) async {
         do {
-            let passport = try await CoreExtendedNFC.readPassport(
-                mrzKey: mrzKey,
-                dataGroups: [.com, .dg1, .dg2, .dg7, .dg11, .dg12, .dg14, .dg15, .sod],
-                performActiveAuth: true,
-                message: String(localized: "Hold your iPhone near your passport")
-            )
+            let passport = try await readChip(mrzKey)
             try Task.checkCancellation()
             navigationItem.rightBarButtonItem?.isEnabled = true
             let record = PassportRecord(from: passport)
-            onPassportRead?(record)
+            let stored = onPassportRead?(record) ?? record
+            if stored.isPhotoMissing {
+                presentPhotoNotReadAlert(for: stored, mrzKey: mrzKey)
+            } else {
+                onFinish?(stored)
+            }
         } catch {
             navigationItem.rightBarButtonItem?.isEnabled = true
             if !presentNFCErrorAlertIfNeeded(for: error) {
                 presentErrorAlert(for: error, title: String(localized: "Unable to Read Passport"))
             }
         }
+    }
+
+    /// The record is saved already; reading again adds a new one.
+    func presentPhotoNotReadAlert(for record: PassportRecord, mrzKey: String) {
+        let alert = UIAlertController(
+            title: String(localized: "Photo Not Read"),
+            message: String(localized: "Reading stopped partway. What was read has been saved."),
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel) { [weak self] _ in
+            self?.onFinish?(record)
+        })
+        alert.addAction(UIAlertAction(title: String(localized: "Read Again"), style: .default) { [weak self] _ in
+            self?.startReading(mrzKey: mrzKey)
+        })
+        presentQueued(alert)
     }
 
     private func validateInput() -> Bool {

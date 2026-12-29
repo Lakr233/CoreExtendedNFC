@@ -459,7 +459,7 @@ struct PassportReaderSessionTests {
         #expect(chip.protectedINS.last == 0x88)
     }
 
-    private static func makeCOM(tags: [UInt8]) -> Data {
+    static func makeCOM(tags: [UInt8]) -> Data {
         ASN1Parser.encodeTLV(
             tag: 0x60,
             value: ASN1Parser.encodeTLV(tag: 0x5F01, value: Data("0107".utf8))
@@ -482,7 +482,7 @@ struct PassportReaderSessionTests {
     }
 
     /// An unsigned SOD whose LDS security object lists (dummy) hashes for `hashedDataGroups`.
-    private static func makeUnsignedSOD(hashedDataGroups: [UInt8]) -> Data {
+    static func makeUnsignedSOD(hashedDataGroups: [UInt8]) -> Data {
         let sha256 = vectorTLV(0x30, vectorTLV(0x06, vectorHex("608648016503040201")))
         let hashes = hashedDataGroups.map { number in
             vectorTLV(0x30, vectorTLV(0x02, Data([number])) + vectorTLV(0x04, Data(repeating: number, count: 32)))
@@ -497,7 +497,7 @@ struct PassportReaderSessionTests {
         return vectorTLV(0x77, contentInfo)
     }
 
-    private static func makeDG1() -> Data {
+    static func makeDG1() -> Data {
         let mrz = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<"
             + "L898902C36UTO7408122F1204159ZE184226B<<<<<10"
         return ASN1Parser.encodeTLV(tag: 0x61, value: ASN1Parser.encodeTLV(tag: 0x5F1F, value: Data(mrz.utf8)))
@@ -539,6 +539,10 @@ final class SimulatedBACChip: NFCTagTransport, @unchecked Sendable {
     var plain6982WithoutSession = false
     /// Answer to INTERNAL AUTHENTICATE over the challenge; `nil` refuses it with 6D00.
     var internalAuthenticate: ((Data) throws -> (Data, UInt16))?
+    /// Answer to a READ BINARY of `length` bytes at `offset` in `file`; `nil` answers normally.
+    var readAnswer: ((_ file: Data, _ offset: Int, _ length: Int) -> (Data, UInt16)?)?
+    /// Answer to READ BINARY `B1` from a chip that does not know it.
+    var oddReadBinaryStatus: UInt16?
     /// INS of every protected command received, in order.
     private(set) var protectedINS: [UInt8] = []
     private(set) var oddReadBinaryCount = 0
@@ -552,9 +556,17 @@ final class SimulatedBACChip: NFCTagTransport, @unchecked Sendable {
     private var sessionKeys: (enc: Data, mac: Data)?
     private var ssc = Data()
     private var selectedFile: Data?
+    private var isApplicationSelected = true
 
     init(files: [Data: Data]) {
         self.files = files
+    }
+
+    /// The field was switched off and on: nothing is selected or authenticated any more.
+    func reset() {
+        sessionKeys = nil
+        selectedFile = nil
+        isApplicationSelected = false
     }
 
     func send(_: Data) async throws -> Data {
@@ -567,8 +579,9 @@ final class SimulatedBACChip: NFCTagTransport, @unchecked Sendable {
         }
         switch apdu.ins {
         case 0xA4 where apdu.p1 == 0x04:
+            isApplicationSelected = true
             return ResponseAPDU(data: Data(), sw1: 0x90, sw2: 0x00)
-        case 0x84:
+        case 0x84 where isApplicationSelected:
             return ResponseAPDU(data: rndICC, sw1: 0x90, sw2: 0x00)
         case 0x82:
             return try mutualAuthenticate(apdu)
@@ -631,8 +644,9 @@ final class SimulatedBACChip: NFCTagTransport, @unchecked Sendable {
             let encrypted = cryptogram.tag == 0x87 ? Data(cryptogram.value.dropFirst()) : cryptogram.value
             commandData = ISO9797Padding.unpad(try CryptoUtils.tripleDESDecrypt(key: keys.enc, message: encrypted))
         }
-        let le = do97.map { Int($0.value[$0.value.startIndex]) } ?? 0
-        let expected = le == 0 ? 256 : le
+        // One byte (00 = 256), or two bytes in extended length (0000 = 65 536).
+        let le = do97.map { $0.value.reduce(0) { $0 << 8 | Int($1) } } ?? 0
+        let expected = le == 0 ? (do97?.value.count == 2 ? 65536 : 256) : le
 
         let (data, sw): (Data, UInt16)
         switch apdu.ins {
@@ -656,12 +670,17 @@ final class SimulatedBACChip: NFCTagTransport, @unchecked Sendable {
             (data, sw) = read(offset: offset, length: expected)
         case 0xB1:
             oddReadBinaryCount += 1
+            if let oddReadBinaryStatus {
+                if endSessionAfterPlainError { return plainError(oddReadBinaryStatus) }
+                (data, sw) = (Data(), oddReadBinaryStatus)
+                break
+            }
             let offsetNode = try #require(try ASN1Parser.parseTLV(commandData).first { $0.tag == 0x54 })
             let offset = offsetNode.value.reduce(0) { ($0 << 8) | Int($1) }
             // Ne covers the DO'53 header: 2 bytes below 128 content bytes, else 3.
             let content = expected - 2 < 0x80 ? expected - 2 : expected - 3
             let (chunk, status) = read(offset: offset, length: content)
-            (data, sw) = (status == 0x9000 ? ASN1Parser.encodeTLV(tag: 0x53, value: chunk) : Data(), status)
+            (data, sw) = (status == 0x9000 || status == 0x6282 ? ASN1Parser.encodeTLV(tag: 0x53, value: chunk) : Data(), status)
         case 0x88 where internalAuthenticate != nil:
             (data, sw) = try internalAuthenticate?(commandData) ?? (Data(), 0x6D00)
         default:
@@ -683,6 +702,7 @@ final class SimulatedBACChip: NFCTagTransport, @unchecked Sendable {
 
     private func read(offset: Int, length: Int) -> (Data, UInt16) {
         guard let selectedFile, let file = files[selectedFile] else { return (Data(), 0x6986) }
+        if let answer = readAnswer?(file, offset, length) { return answer }
         let limit = min(endOfFileOffset ?? file.count, file.count)
         guard offset < limit else { return (Data(), 0x6B00) }
         let end = min(offset + length, limit)

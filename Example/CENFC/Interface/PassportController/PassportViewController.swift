@@ -374,10 +374,12 @@ class PassportViewController: UIViewController, PrivacySensitiveScreen {
 
     private func pushMRZInput() {
         let inputVC = PassportMRZInputViewController()
-        inputVC.onPassportRead = { [weak self, weak inputVC] record in
-            guard let self else { return }
+        inputVC.onPassportRead = { [weak self] record in
             let stored = PassportStore.shared.add(record)
-            reloadSnapshot()
+            self?.reloadSnapshot()
+            return stored
+        }
+        inputVC.onFinish = { [weak inputVC] stored in
             // Only replace the MRZ screen when it is still on top; the user may have
             // navigated elsewhere while the chip was being read. It is on the list's
             // stack, or alone in the detail column of a split view.

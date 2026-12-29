@@ -3,7 +3,7 @@ import Foundation
 /// Parser for DG2 (Face Image).
 ///
 /// TLV wrapper tag: 0x75
-/// Contains facial biometric data per ISO 19794-5.
+/// Contains facial biometric data per ISO/IEC 19794-5 or ISO/IEC 39794-5.
 ///
 /// Structure (simplified):
 /// ```
@@ -15,6 +15,9 @@ import Foundation
 ///         ...                           Header fields
 ///       5F2E or 7F2E <len> <image>      Biometric data (JPEG/JPEG2000)
 /// ```
+///
+/// `7F2E` is constructed: it holds another `5F2E`, or the ISO/IEC 39794-5 face image data
+/// block (`A1`) with the image in an OCTET STRING several levels down.
 public enum DG2Parser {
     /// Extract the face image data (JPEG or JPEG2000 bytes) from DG2.
     ///
@@ -30,8 +33,10 @@ public enum DG2Parser {
         }
 
         // Find biometric data within the hierarchy
-        // Search recursively for tag 0x5F2E (primitive) or 0x7F2E (constructed)
-        if let imageData = findBiometricData(in: data[dg2Header.valueRange], depth: 0) {
+        // Search recursively for tag 0x5F2E (primitive) or 0x7F2E (constructed). When a TLV
+        // level cannot be parsed, an image that can be recognized is still taken.
+        let content = data[dg2Header.valueRange]
+        if let imageData = findBiometricData(in: content, depth: 0) ?? knownImage(in: content) {
             guard !imageData.isEmpty else {
                 throw NFCError.dataGroupParseFailed("DG2: biometric data object is empty")
             }
@@ -49,76 +54,73 @@ public enum DG2Parser {
 
     /// Recursively search for biometric image data in DG2 TLV structure.
     ///
+    /// Returns the first image in a known format. A DG2 can hold several faces, and a biometric
+    /// data object without a known image is only returned when no other one has one.
     /// `data` may be a slice; nested levels are searched as slices of it.
     public static func findBiometricData(in data: Data, depth: Int) -> Data? {
-        guard depth < maxSearchDepth, let headers = try? ASN1Parser.parseTLVHeaders(data) else { return nil }
+        let objects = biometricDataObjects(in: data, depth: depth)
+        for object in objects {
+            let value = data[object.valueRange]
+            if object.isConstructed, let image = innermostImage(in: value, depth: 0) { return image }
+            if let image = knownImage(in: value) { return image }
+        }
+        return (objects.first { $0.length > 0 } ?? objects.first).map { extractImage(from: data[$0.valueRange]) }
+    }
 
-        for header in headers {
-            // Tag 0x5F2E: primitive biometric data; 0x7F2E: constructed biometric data.
+    /// The biometric data objects (`5F2E`, `7F2E`) in `data`, in file order.
+    private static func biometricDataObjects(in data: Data, depth: Int) -> [TLVHeader] {
+        guard depth < maxSearchDepth, let headers = try? ASN1Parser.parseTLVHeaders(data) else { return [] }
+        return headers.flatMap { header in
             if header.tag == PassportConstants.DG2Tags.biometricData
                 || header.tag == PassportConstants.DG2Tags.biometricDataConstructed
             {
-                return extractImage(from: data[header.valueRange])
+                return [header]
             }
-            // Recurse into constructed nodes
-            if header.isConstructed {
-                if let found = findBiometricData(in: data[header.valueRange], depth: depth + 1) {
-                    return found
-                }
+            return header.isConstructed ? biometricDataObjects(in: data[header.valueRange], depth: depth + 1) : []
+        }
+    }
+
+    /// The image inside a constructed biometric data object, without the fields that follow it.
+    private static func innermostImage(in data: Data, depth: Int) -> Data? {
+        guard depth < maxSearchDepth, let headers = try? ASN1Parser.parseTLVHeaders(data) else { return nil }
+        for header in headers {
+            let value = data[header.valueRange]
+            if let image = header.isConstructed ? innermostImage(in: value, depth: depth + 1) : knownImage(in: value) {
+                return image
             }
         }
-
         return nil
     }
 
     /// Extract actual image bytes from biometric data.
     ///
-    /// The biometric data begins with an ISO 19794-5 facial record header.
-    /// We scan for JPEG (0xFFD8), JP2 boxed JPEG2000 (0x0000000C), or
-    /// a raw JPEG2000 codestream (0xFF4FFF51).
+    /// The biometric data begins with an ISO 19794-5 facial record header. The image starts at
+    /// the first complete signature of a JPEG, a JP2 file or a raw JPEG 2000 codestream. Without
+    /// one, everything from the first `FFD8` is returned, or all of `input`.
     ///
     /// `input` may be a slice; the result is a copy indexed from zero.
     public static func extractImage(from input: Data) -> Data {
-        let start = input.startIndex
-        let count = input.count
-        // An empty or 1-byte biometric data object holds no image signature.
-        guard count >= 2 else { return Data(input) }
+        if let image = knownImage(in: input) { return image }
+        return Data(input[(input.range(of: Data([0xFF, 0xD8]))?.lowerBound ?? input.startIndex)...])
+    }
 
-        func image(from offset: Int) -> Data {
-            Data(input[(start + offset)...])
-        }
+    /// Image formats ICAO 9303-10 §4.7.2 allows for the face, with the bytes they start with.
+    /// The first four bytes of a JP2 file alone (`0000000C`) can also be part of a header.
+    private static let signatures: [(name: String, bytes: Data)] = [
+        ("JPEG", Data([0xFF, 0xD8, 0xFF])),
+        ("JPEG 2000 (JP2)", Data([0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A])),
+        ("JPEG 2000 (codestream)", Data([0xFF, 0x4F, 0xFF, 0x51])),
+    ]
 
-        // Look for JPEG signature (FFD8)
-        for i in 0 ..< count - 1 {
-            if input[start + i] == 0xFF, input[start + i + 1] == 0xD8 {
-                return image(from: i)
-            }
-        }
+    /// Name of the format `image` starts with, or `nil` for an unknown one.
+    static func formatName(of image: Data) -> String? {
+        signatures.first { image.starts(with: $0.bytes) }?.name
+    }
 
-        // Look for JPEG2000 signature (0000000C)
-        if count > 4 {
-            for i in 0 ..< count - 3 {
-                if input[start + i] == 0x00, input[start + i + 1] == 0x00,
-                   input[start + i + 2] == 0x00, input[start + i + 3] == 0x0C
-                {
-                    return trimmingJP2(image(from: i))
-                }
-            }
-        }
-
-        // Look for raw JPEG2000 codestream markers SOC (FF4F) + SIZ (FF51)
-        if count > 4 {
-            for i in 0 ..< count - 3 {
-                if input[start + i] == 0xFF, input[start + i + 1] == 0x4F,
-                   input[start + i + 2] == 0xFF, input[start + i + 3] == 0x51
-                {
-                    return image(from: i)
-                }
-            }
-        }
-
-        // Fallback: return entire data
-        return Data(input)
+    /// The image from the first complete signature on, or `nil` when `data` has none.
+    private static func knownImage(in data: Data) -> Data? {
+        let start = signatures.compactMap { data.range(of: $0.bytes)?.lowerBound }.min()
+        return start.map { trimmingJP2(Data(data[$0...])) }
     }
 
     /// Cut off what follows the codestream box (`jp2c`) of a JP2 file, such as padding, which

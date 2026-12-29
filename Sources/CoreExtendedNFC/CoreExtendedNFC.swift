@@ -126,6 +126,8 @@ public enum CoreExtendedNFC {
                     onProgress?(msg)
                 }
             )
+            // A lost session gives a partial passport. When the user ended it, nothing is returned.
+            if manager.wasCanceledByUser { throw NFCError.userCanceled }
             manager.setAlertMessage(String(localized: "Done", bundle: .module))
             manager.invalidate()
             return passport

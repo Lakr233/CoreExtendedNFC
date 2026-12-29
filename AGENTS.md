@@ -134,7 +134,8 @@ MRZ input → MRZKeyGenerator (ICAO 9303 Part 3, weights 7,3,1)
            Brainpool P-224/256/320/384/512, OpenSSL; first supported PACEInfo)
            or BAC key derivation (ICAO 9303 Part 11 Appendix D) as fallback
          → Secure Messaging (DO'87/DO'99/DO'8E, ISO 9797-1 MAC or AES-CMAC)
-         → Read EF.COM + EF.SOD (index), DG1 (MRZ, mandatory), DG2 (face), DG14, DG15 (AA key), EAC DG3/DG4 last
+         → Read EF.COM + EF.SOD (index), DG1 (MRZ, mandatory), DG14, ..., then the images DG2 (face), DG5, DG7, then DG15 (AA key) and AA, EAC DG3/DG4 last;
+           a file that breaks off is continued after connecting to the tag again (PassportReadRecovery)
          → Passive Authentication (RFC 5652 CMS, hash verification, DSC certification path validation to a CSCA in trustAnchorsDER)
          → Active Authentication (INTERNAL AUTHENTICATE, ICAO 9303 Part 11 §6.1);
            succeeded only with fully verified PA and a matching DG15 hash

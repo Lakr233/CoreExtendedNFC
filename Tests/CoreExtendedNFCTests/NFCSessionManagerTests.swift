@@ -47,6 +47,40 @@ struct NFCSessionManagerTests {
     }
 
     @Test
+    func `the tag of an open session can be waited for again`() async throws {
+        let state = ScanState<FakeSession, Int>()
+        let session = FakeSession()
+        let monitor = SessionTerminationMonitor()
+
+        for tag in 1 ... 2 {
+            let found = try await withCheckedThrowingContinuation { continuation in
+                let result = state.begin(
+                    scanID: state.makeScanID(), session: session, monitor: monitor, continuation: continuation
+                )
+                // The session is the same one, so there is none to invalidate.
+                guard case .started(replacedSession: nil) = result else {
+                    continuation.resume(returning: -1)
+                    return
+                }
+                state.takeContinuationForDetection(by: session)?.resume(returning: tag)
+            }
+            #expect(found == tag)
+            #expect(state.finishConnecting(by: session))
+            #expect(state.isCurrent(session))
+        }
+
+        // A user cancel while the tag is waited for again ends the scan and is recorded.
+        await #expect(throws: NFCError.userCanceled) {
+            _ = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Int, any Error>) in
+                _ = state.begin(scanID: state.makeScanID(), session: session, monitor: monitor, continuation: continuation)
+                state.sessionInvalidated(session, userCanceled: true)?.resume(throwing: NFCError.userCanceled)
+            }
+        }
+        #expect(monitor.userCanceled)
+        #expect(state.currentSession == nil)
+    }
+
+    @Test
     func `second scan is refused while one is pending`() async throws {
         let state = ScanState<FakeSession, Int>()
         let firstSession = FakeSession()

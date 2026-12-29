@@ -12,6 +12,15 @@ public protocol NFCTagTransport: Sendable {
     var identifier: Data { get }
 }
 
+/// A transport that can connect to its tag again after the link broke.
+///
+/// ``PassportReader`` uses it to go on with a file that stopped partway.
+public protocol ReconnectableTransport: NFCTagTransport {
+    /// Connect to the tag again. The chip starts from scratch: whatever was selected or
+    /// authenticated before is gone, and another tag may have taken its place.
+    func reconnect() async throws
+}
+
 /// ISO 7816 transport capabilities used by pure protocol logic.
 public protocol ISO7816TagTransporting: NFCTagTransport {
     /// The AID initially selected by CoreNFC when the tag was discovered.
