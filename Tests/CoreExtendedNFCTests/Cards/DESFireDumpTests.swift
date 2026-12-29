@@ -137,6 +137,50 @@ struct DESFireDumpTests {
     }
 
     @Test
+    func `Files that fail with another status do not end the dump`() async throws {
+        let mock = MockTransport()
+        let integrityError = ResponseAPDU(data: Data(), sw1: 0x91, sw2: 0x1E)
+        mock.apduResponses = [
+            Self.ok([0x01, 0x00, 0x00]),
+            Self.ok(), // Select
+            Self.ok([0x01, 0x02, 0x03]), // GetFileIDs
+            Self.ok([0x00, 0x00, 0xEE, 0xEE, 0x01, 0x00, 0x00]),
+            Self.ok([0x41]),
+            integrityError, // GetFileSettings of file 2
+            Self.ok([0x00, 0x00, 0xEE, 0xEE, 0x01, 0x00, 0x00]),
+            integrityError, // ReadData of file 3
+        ]
+
+        let dump = try await CoreExtendedNFC.dumpCard( // before: threw desfireError, file 1 was lost
+            info: CardInfo(type: .mifareDesfireEV1, uid: mock.identifier),
+            transport: mock
+        )
+
+        #expect(dump.files.map(\.data) == [Data([0x41])])
+        #expect(dump.facts.contains(.init(key: "Skipped Files", value: "2")))
+        #expect(dump.capabilities == [.partiallyReadable])
+    }
+
+    @Test
+    func `Tag lost while reading a file still ends the dump`() async {
+        let mock = MockTransport()
+        mock.apduResponses = [
+            Self.ok([0x01, 0x00, 0x00]),
+            Self.ok(),
+            Self.ok([0x01]),
+            Self.ok([0x00, 0x00, 0xEE, 0xEE, 0x01, 0x00, 0x00]),
+        ]
+        mock.apduFailures = [4: .tagConnectionLost]
+
+        await #expect(throws: NFCError.tagConnectionLost) {
+            _ = try await CoreExtendedNFC.dumpCard(
+                info: CardInfo(type: .mifareDesfireEV1, uid: mock.identifier),
+                transport: mock
+            )
+        }
+    }
+
+    @Test
     func `Transport failures still propagate`() async {
         let mock = MockTransport()
         mock.apduResponses = [Self.ok([0x01, 0x00, 0x00]), Self.ok()]
@@ -166,8 +210,10 @@ struct DESFireDumpTests {
         #expect(mock.sentAPDUs.count == 1)
     }
 
-    @Test
-    func `NTAG 424 DNA reported as DESFire is dumped as a Type 4 tag`() async throws {
+    // DESFire Light (hardware type 08h, major 30h in Proxmark3 `getCardType`) has no
+    // GetApplicationIDs either.
+    @Test(arguments: [UInt8(0x04), 0x08])
+    func `NTAG 424 DNA and DESFire Light are dumped as a Type 4 tag`(hardwareType: UInt8) async throws {
         // NTAG 424 DNA shares DESFire's ATQA 0344h / SAK 20h (NT4H2421Gx §6) but has no
         // GetApplicationIDs: Table 22 omits 6Ah and Table 23 answers an unknown command
         // with 91 1C. GetVersion frames are the AN12196 Table 12 transcript; hardware
@@ -182,7 +228,7 @@ struct DESFireDumpTests {
         let isoOK = ResponseAPDU(data: Data(), sw1: 0x90, sw2: 0x00)
         mock.apduResponses = [
             ResponseAPDU(data: Data(), sw1: 0x91, sw2: 0x1C), // GetApplicationIDs
-            ResponseAPDU(data: Data([0x04, 0x04, 0x08, 0x30, 0x00, 0x11, 0x05]), sw1: 0x91, sw2: 0xAF),
+            ResponseAPDU(data: Data([0x04, hardwareType, 0x08, 0x30, 0x00, 0x11, 0x05]), sw1: 0x91, sw2: 0xAF),
             ResponseAPDU(data: Data([0x04, 0x04, 0x02, 0x01, 0x01, 0x11, 0x05]), sw1: 0x91, sw2: 0xAF),
             Self.ok([0x04, 0x96, 0x8C, 0xAA, 0x5C, 0x5E, 0x80, 0xCD, 0x65, 0x93, 0x5D, 0x40, 0x21, 0x18]),
             isoOK, // SELECT NDEF application

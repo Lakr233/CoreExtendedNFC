@@ -145,6 +145,22 @@ struct DESFireTests {
         #expect(try DESFireVersionInfo(data: data).cardType == .mifareDesfire)
     }
 
+    // Proxmark3 `getCardType` (client/src/cmdhfmfdes.c): hardware type 02h is MIFARE Plus,
+    // EV1 with major 11h, EV2 with major 22h, which on type 01h means DESFire EV2 XL.
+    @Test(arguments: [
+        (UInt8(0x11), UInt8(0x16), CardType.mifarePlusSL3_2K),
+        (0x22, 0x16, .mifarePlusSL3_2K), // before: mifareDesfireEV2
+        (0x22, 0x18, .mifarePlusSL3_4K),
+    ])
+    func `Hardware type 02h is MIFARE Plus`(major: UInt8, storageSize: UInt8, expected: CardType) throws {
+        var data = Data(repeating: 0x00, count: 28)
+        data[0] = 0x04
+        data[1] = 0x02
+        data[3] = major
+        data[5] = storageSize
+        #expect(try DESFireVersionInfo(data: data).cardType == expected)
+    }
+
     @Test
     func `EV2 session keys match AN12196 vector`() throws {
         // NXP AN12196 AuthenticateEV2First example, Kx = 00..00.

@@ -40,6 +40,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **ISO 15693:** a block the tag refuses, such as a read-protected one on ST25TV and ST25DV (error `15h`), no longer throws the whole dump away: it is left out, a `Blocks Read` fact is added and the dump is marked `partiallyReadable`. Losing the tag above block 255 now throws instead of ending in a partial dump.
 - **ISO 15693:** EXTENDED GET SYSTEM INFORMATION is sent with the MOI bit set (`14h`), as the ST25DV16K / 64K data sheet requires (DS10925, Tables 161 and 162), and repeated with the previous `04h` when the tag refuses. Not yet confirmed on a tag.
 - **ISO 15693:** `ISO15693Transport.send(_:)` throws `iso15693Error(code:)` when the answer has the error flag set, instead of returning the error code as data.
+- **DESFire:** a file that fails with an error other than "access denied" is counted as skipped instead of ending the dump. DESFire Light, which has no GetApplicationIDs, is dumped as a Type 4 tag like NTAG 424 DNA.
+- **DESFire:** `DESFireVersionInfo.cardType` reports hardware type `02h` as MIFARE Plus (SL3); MIFARE Plus EV2 was named DESFire EV2.
 
 ## [2.1.0] - 2026-10-17
 

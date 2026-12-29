@@ -83,8 +83,9 @@ public extension CoreExtendedNFC {
     /// Dump a DESFire card: list apps, list files, read all accessible data.
     ///
     /// NTAG 424 DNA shares DESFire's ATQA / SAK but answers GetApplicationIDs with
-    /// `91 1C` (NT4H2421Gx Tables 22 and 23). When that happens and GetVersion reports
-    /// hardware type `04h` (NTAG, Table 54), the tag is dumped as the Type 4 tag it is.
+    /// `91 1C` (NT4H2421Gx Tables 22 and 23), and DESFire Light has no such command
+    /// either. When that happens and GetVersion reports hardware type `04h` (NTAG,
+    /// Table 54) or `08h` (DESFire Light), the tag is dumped as a Type 4 tag.
     static func dumpDESFire(
         info: CardInfo,
         transport: any NFCTagTransport
@@ -93,7 +94,8 @@ public extension CoreExtendedNFC {
         do {
             return try await DESFireDump(commands: commands).dumpAll(cardInfo: info)
         } catch NFCError.desfireError(.illegalCommand) {
-            guard try await commands.getVersion().hardwareType == DESFireVersionInfo.ntagHardwareType else {
+            let type4HardwareTypes = [DESFireVersionInfo.ntagHardwareType, DESFireVersionInfo.desfireLightHardwareType]
+            guard try await type4HardwareTypes.contains(commands.getVersion().hardwareType) else {
                 throw NFCError.desfireError(.illegalCommand)
             }
             return try await dumpType4(info: info, transport: transport)
