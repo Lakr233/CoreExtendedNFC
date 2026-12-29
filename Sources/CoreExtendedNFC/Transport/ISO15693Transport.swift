@@ -61,6 +61,18 @@ open class ISO15693Transport: ISO15693TagTransporting, @unchecked Sendable {
         throw NFCError.unsupportedOperation("ISO 15693 does not use ISO 7816 APDUs")
     }
 
+    /// Request flags for the commands that write or lock (see ``writeRequestFlags(icManufacturerCode:)``).
+    public var writeRequestFlags: NFCISO15693RequestFlag {
+        Self.writeRequestFlags(icManufacturerCode: icManufacturerCode)
+    }
+
+    /// Texas Instruments Tag-it HF-I (UID `E0 07`) requires the Option flag in every write
+    /// and lock command and answers only to an EOF sent after the write (Tag-it HF-I Plus
+    /// reference guide SCBU004). Other tags get no Option flag.
+    open class func writeRequestFlags(icManufacturerCode: Int) -> NFCISO15693RequestFlag {
+        icManufacturerCode == 0x07 ? [.highDataRate, .option] : [.highDataRate]
+    }
+
     /// Read a single block.
     open func readBlock(_ number: UInt8) async throws -> Data {
         NFCLog.debug("→ READ_BLOCK #\(number)", source: "ISO15693")
@@ -76,7 +88,7 @@ open class ISO15693Transport: ISO15693TagTransporting, @unchecked Sendable {
         NFCLog.debug("→ WRITE_BLOCK #\(number) \(NFCLog.payload(data))", source: "ISO15693")
         try await withNFCErrorMapping(terminationMonitor) {
             try await tag.writeSingleBlock(
-                requestFlags: [.highDataRate],
+                requestFlags: writeRequestFlags,
                 blockNumber: number,
                 dataBlock: data
             )
@@ -99,7 +111,7 @@ open class ISO15693Transport: ISO15693TagTransporting, @unchecked Sendable {
         NFCLog.debug("→ EXT_WRITE_BLOCK #\(number) \(NFCLog.payload(data))", source: "ISO15693")
         try await withNFCErrorMapping(terminationMonitor) {
             try await tag.extendedWriteSingleBlock(
-                requestFlags: [.highDataRate],
+                requestFlags: writeRequestFlags,
                 blockNumber: Int(number),
                 dataBlock: data
             )
@@ -173,21 +185,21 @@ open class ISO15693Transport: ISO15693TagTransporting, @unchecked Sendable {
     }
 
     open func writeAFI(_ afi: UInt8) async throws {
-        try await awaitCompletion { tag.writeAFI(requestFlags: [.highDataRate], afi: afi, completionHandler: $0) }
+        try await awaitCompletion { tag.writeAFI(requestFlags: writeRequestFlags, afi: afi, completionHandler: $0) }
     }
 
     /// - Warning: Irreversible: permanently locks the AFI (see ``ISO15693TagTransporting/lockAFI()``).
     open func lockAFI() async throws {
-        try await awaitCompletion { tag.lockAFI(requestFlags: [.highDataRate], completionHandler: $0) }
+        try await awaitCompletion { tag.lockAFI(requestFlags: writeRequestFlags, completionHandler: $0) }
     }
 
     open func writeDSFID(_ dsfid: UInt8) async throws {
-        try await awaitCompletion { tag.writeDSFID(requestFlags: [.highDataRate], dsfid: dsfid, completionHandler: $0) }
+        try await awaitCompletion { tag.writeDSFID(requestFlags: writeRequestFlags, dsfid: dsfid, completionHandler: $0) }
     }
 
     /// - Warning: Irreversible: permanently locks the DSFID (see ``ISO15693TagTransporting/lockDSFID()``).
     open func lockDSFID() async throws {
-        try await awaitCompletion { tag.lockDSFID(requestFlags: [.highDataRate], completionHandler: $0) }
+        try await awaitCompletion { tag.lockDSFID(requestFlags: writeRequestFlags, completionHandler: $0) }
     }
 
     open func customCommand(code: Int, parameters: Data) async throws -> Data {

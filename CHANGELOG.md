@@ -54,6 +54,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **NDEF:** a Type 2 write no longer fails on locked pages after the message, and takes fewer page writes.
 - **NDEF:** formatting an ISO 15693 tag takes two to three block writes instead of one per block. An interrupted format leaves an empty message, not old data behind a new Capability Container.
 - **NDEF:** a Type 5 message that fills the data area exactly is written, without the optional terminator, as on Type 2 tags. It was refused as one byte too long.
+- **ISO 15693:** writes and locks set the Option flag for Texas Instruments tags (UID `E0 07`), which Tag-it HF-I tags require. Not yet tested on a real tag; other tags are written as before.
 - **Ultralight:** only NXP chips are identified as Ultralight C. ST25TN and my-d chips were, too; they are now generic Ultralight, with the same 44 pages in a dump but without facts about key pages and authentication they do not have.
 - **Ultralight:** a dump no longer shows the first pages again after the last readable page, and a message cut off there is no longer completed with them.
 
