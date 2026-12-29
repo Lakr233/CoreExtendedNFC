@@ -20,7 +20,8 @@ struct MRZTextRecognizerTests {
         Picture(blur: 1),
     ])
     func `A readable picture gives the fields`(picture: Picture) throws {
-        #expect(try read(picture) == #require(Self.expected))
+        let fields = try read(picture)
+        #expect(try fields == #require(Self.expected))
     }
 
     /// Nothing is right here too; a wrong field never is.
