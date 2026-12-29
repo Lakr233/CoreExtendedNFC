@@ -617,6 +617,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = CENFC;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NFCReaderUsageDescription = "This app reads NFC tags and electronic travel documents to display card details, memory dumps, and protocol responses. All data is processed and stored locally on your device and is never uploaded to any server.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "This app uses the camera to read the two lines at the bottom of your passport's photo page and fill in the document number, date of birth, and date of expiry. Images are processed only on your device and are never saved or uploaded.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -662,6 +663,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = CENFC;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NFCReaderUsageDescription = "This app reads NFC tags and electronic travel documents to display card details, memory dumps, and protocol responses. All data is processed and stored locally on your device and is never uploaded to any server.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "This app uses the camera to read the two lines at the bottom of your passport's photo page and fill in the document number, date of birth, and date of expiry. Images are processed only on your device and are never saved or uploaded.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";

@@ -318,6 +318,60 @@
           }
         }
       }
+    },
+    "NSCameraUsageDescription" : {
+      "comment" : "Privacy - Camera Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese App liest mit der Kamera die beiden Zeilen unten auf der Seite mit dem Foto in Ihrem Reisepass und trägt Dokumentnummer, Geburtsdatum und Ablaufdatum ein. Bilder werden nur auf Ihrem Gerät verarbeitet und niemals gespeichert oder hochgeladen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app uses the camera to read the two lines at the bottom of your passport's photo page and fill in the document number, date of birth, and date of expiry. Images are processed only on your device and are never saved or uploaded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta app usa la cámara para leer las dos líneas de la parte inferior de la página de la foto de tu pasaporte y rellenar el número de documento, la fecha de nacimiento y la fecha de caducidad. Las imágenes se procesan solo en tu dispositivo y nunca se guardan ni se suben."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette app utilise l’appareil photo pour lire les deux lignes en bas de la page avec photo de votre passeport et remplir le numéro du document, la date de naissance et la date d’expiration. Les images sont traitées uniquement sur votre appareil et ne sont jamais enregistrées ni envoyées."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアプリはカメラを使用して、パスポートの顔写真ページの下部にある 2 行を読み取り、文書番号、生年月日、有効期限を入力します。画像はデバイス上でのみ処理され、保存やアップロードされることはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 앱은 카메라로 여권 사진이 있는 면 하단의 두 줄을 읽어 문서 번호, 생년월일, 만료일을 입력합니다. 이미지는 기기에서만 처리되며 저장되거나 업로드되지 않습니다."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ứng dụng này dùng camera để đọc hai dòng ở cuối trang có ảnh trên hộ chiếu của bạn và điền số giấy tờ, ngày sinh và ngày hết hạn. Hình ảnh chỉ được xử lý trên thiết bị của bạn và không bao giờ được lưu hay tải lên."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本应用使用相机识别护照资料页底部的两行字符，自动填写证件号码、出生日期和有效期。画面仅在您的设备本地处理，不会保存，也不会上传。"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
