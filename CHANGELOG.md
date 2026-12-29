@@ -30,10 +30,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `MemoryDump.localizedTechnicalSummaryLines` gives the same summary as lines for display: the size ("16 pages, 64 bytes"), then the NDEF records ("1 NDEF record").
 - `NDEFRecord.displayValue` for a Smart Poster reads "Title (URI)" instead of "Title · URI". Without a title it is the URI alone, not "Untitled · URI".
 - **Example app:** no UI text is joined with " · " or " • " any more. The dump list shows the date and the summary on separate lines, the passport list the document number and the date, and transit transactions the entry, exit and bus on separate lines. The log list reads "time [level] source".
+- `CardInfoRefiner.detectByProbing(transport:)` is now `async throws`; direct callers need `try`.
 
 ### Fixed
 
 - **FeliCa:** FeliCa Lite and Lite-S can be dumped. They answer only Polling, Read and Write Without Encryption (FeliCa Lite-S User's Manual 1.4, Table 2-3), so the Request Service the dump began with was never answered. They are now read block by block: the user blocks and REG, ID, D_ID, SER_C, SYS_C, CKV and MC, and on Lite-S WCNT, STATE and CRC_CHECK, plus the NDEF message. Blocks that need authentication are left out and the dump is marked `authenticationRequired` and `partiallyReadable`. A tag with the NDEF system code `12FC` that does not answer Request Service is dumped as its NDEF area.
+- **Card identification:** cancelling the scan or losing the card while an ISO 7816 card is probed throws, as for the other families. The coarse type was returned instead, so the **example app** and App Clip showed a cancelled scan as a card, and the app saved it.
 
 ## [2.1.0] - 2026-10-17
 

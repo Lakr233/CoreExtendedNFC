@@ -144,7 +144,7 @@ public enum CardInfoRefiner {
             return info
         }
 
-        if let detectedType = await detectByProbing(transport: iso7816Transport) {
+        if let detectedType = try await detectByProbing(transport: iso7816Transport) {
             return updated(info, type: detectedType)
         }
 
@@ -171,9 +171,12 @@ public enum CardInfoRefiner {
         return nil
     }
 
+    /// Try the eMRTD, NDEF and DESFire applications; `nil` when the card has none of them.
+    ///
+    /// - Throws: Session loss and cancellation, which say nothing about the card.
     public static func detectByProbing(
         transport: any ISO7816TagTransporting
-    ) async -> CardType? {
+    ) async throws -> CardType? {
         // Keep a successful passport SELECT as a fallback signal only.
         // Some ISO 7816 tags are permissive about AID selection, so returning
         // ePassport immediately would misclassify Type 4 NDEF tags.
@@ -181,17 +184,17 @@ public enum CardInfoRefiner {
         do {
             let response = try await transport.sendAPDU(CommandAPDU.selectPassportApplication())
             passportSelectSucceeded = response.isSuccess
-        } catch {}
+        } catch where !isSessionTerminating(error) {}
 
         do {
             _ = try await Type4Reader(transport: transport).readCapabilityContainer()
             return .type4NDEF
-        } catch {}
+        } catch where !isSessionTerminating(error) {}
 
         do {
             let version = try await DESFireCommands(transport: transport).getVersion()
             return version.cardType
-        } catch {}
+        } catch where !isSessionTerminating(error) {}
 
         if passportSelectSucceeded {
             return .ePassport
