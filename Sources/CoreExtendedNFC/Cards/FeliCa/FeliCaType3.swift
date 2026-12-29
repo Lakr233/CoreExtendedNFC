@@ -6,6 +6,8 @@ import Foundation
 /// Subclasses must preserve thread safety: any added mutable state must be
 /// lock-protected or immutable.
 open class FeliCaType3Reader: @unchecked Sendable {
+    /// System code of NFC Forum Type 3 tags (big-endian, as CoreNFC reports it).
+    public static let ndefSystemCode = Data([0x12, 0xFC])
     /// NDEF Read service code (little-endian): 0x000B.
     public static let readServiceCode = Data([0x0B, 0x00])
     /// NDEF Write service code (little-endian): 0x0009.

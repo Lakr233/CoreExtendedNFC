@@ -217,7 +217,8 @@ public enum CardInfoRefiner {
 }
 
 public extension CardInfoRefiner {
-    /// FeliCa Lite / Lite-S constants used by ``CardInfoRefiner/refineFeliCaLite(_:transport:)``.
+    /// FeliCa Lite / Lite-S constants used by ``CardInfoRefiner/refineFeliCaLite(_:transport:)``
+    /// and the dump.
     enum FeliCaLiteConstants {
         /// System Code shared by FeliCa Lite and Lite-S (big-endian, as CoreNFC reports it).
         public static let systemCode = Data([0x88, 0xB4])
@@ -225,5 +226,13 @@ public extension CardInfoRefiner {
         public static let readOnlyServiceCode = Data([0x0B, 0x00])
         /// WCNT block, present on FeliCa Lite-S only.
         public static let writeCounterBlock: UInt16 = 0x90
+
+        /// Blocks a dump reads (FeliCa Lite-S User's Manual 1.4, Table 3-1): S_PAD0-13 and
+        /// REG, then ID, D_ID, SER_C, SYS_C, CKV and MC, and on Lite-S also WCNT, STATE and
+        /// CRC_CHECK. RC and CK always read as zero, and MAC / MAC_A only cover other blocks.
+        public static func dumpBlocks(for type: CardType) -> [UInt16] {
+            Array(0x00 ... 0x0E) + Array(0x82 ... 0x86) + [0x88]
+                + (type == .felicaLiteS ? [writeCounterBlock, 0x92, 0xA0] : [])
+        }
     }
 }

@@ -31,6 +31,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `NDEFRecord.displayValue` for a Smart Poster reads "Title (URI)" instead of "Title · URI". Without a title it is the URI alone, not "Untitled · URI".
 - **Example app:** no UI text is joined with " · " or " • " any more. The dump list shows the date and the summary on separate lines, the passport list the document number and the date, and transit transactions the entry, exit and bus on separate lines. The log list reads "time [level] source".
 
+### Fixed
+
+- **FeliCa:** FeliCa Lite and Lite-S can be dumped. They answer only Polling, Read and Write Without Encryption (FeliCa Lite-S User's Manual 1.4, Table 2-3), so the Request Service the dump began with was never answered. They are now read block by block: the user blocks and REG, ID, D_ID, SER_C, SYS_C, CKV and MC, and on Lite-S WCNT, STATE and CRC_CHECK, plus the NDEF message. Blocks that need authentication are left out and the dump is marked `authenticationRequired` and `partiallyReadable`. A tag with the NDEF system code `12FC` that does not answer Request Service is dumped as its NDEF area.
+
 ## [2.1.0] - 2026-10-17
 
 2.1.0 is a minor release: it adds public API (an experimental NTAG 424 DNA module, `DESFireVersionInfo.ntagHardwareType`, `FeliCaFrame.REQUEST_RESPONSE`, `DESFireStatus.authenticationDelay` and the passport and ISO 15693 helpers listed below) and fixes conformance issues found by checking every supported card family against its standard, cross-checked with closed-source readers. Not yet confirmed on real hardware: the passport Chip Access Procedure order and extended-length Active Authentication, ISO 15693 Extended Get System Information, and the NTAG 424 DNA module.

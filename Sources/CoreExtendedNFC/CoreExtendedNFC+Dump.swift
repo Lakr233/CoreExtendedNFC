@@ -135,21 +135,31 @@ public extension CoreExtendedNFC {
         guard let felicaTransport = transport as? any FeliCaTagTransporting else {
             throw NFCError.unsupportedOperation("FeliCa dump requires a FeliCa transport")
         }
+        let systemCode = info.systemCode ?? felicaTransport.systemCode
+        if [.felicaLite, .felicaLiteS].contains(info.type) || systemCode == CardInfoRefiner.FeliCaLiteConstants.systemCode {
+            return try await dumpFeliCaLite(info: info, transport: felicaTransport)
+        }
 
         let reader = FeliCaType3Reader(transport: felicaTransport)
         let commands = FeliCaCommands(transport: felicaTransport)
         // Probing is best-effort, but a lost tag or ended session must fail the dump
         // instead of producing a smaller "successful" one.
         let serviceProbes: [FeliCaCommands.ServiceProbe]
+        let hasNDEFService: Bool
         do {
             serviceProbes = try await commands.probeCommonServices()
-        } catch where !isSessionTerminating(error) {
+            hasNDEFService = serviceProbes.contains { $0.serviceCode == FeliCaType3Reader.readServiceCode }
+        } catch where !isSessionTerminating(error) || (isMissingTagResponse(error) && systemCode == FeliCaType3Reader.ndefSystemCode) {
+            // Type 3 tags with the NDEF system code need not know Request Service, and a
+            // FeliCa Lite stays silent on it. Their NDEF service is read without asking,
+            // which fails if the tag is gone.
             serviceProbes = []
+            hasNDEFService = systemCode == FeliCaType3Reader.ndefSystemCode
         }
 
         var blocks: [MemoryDump.Block] = []
         var facts: [MemoryDump.Fact] = [
-            .init(key: "System Code", value: info.systemCode?.hexString ?? felicaTransport.systemCode.hexString, monospaced: true),
+            .init(key: "System Code", value: systemCode.hexString, monospaced: true),
             .init(key: "Common Services", value: "\(serviceProbes.count)"),
             serviceProbes.isEmpty ? nil : .init(key: "Detected Services", value: summarizeFeliCaServices(serviceProbes)),
         ].compactMap(\.self)
@@ -157,7 +167,7 @@ public extension CoreExtendedNFC {
         var ndefMessage: Data?
         var ndefAttributeInfo: FeliCaAttributeInfo?
 
-        if serviceProbes.contains(where: { $0.serviceCode == FeliCaType3Reader.readServiceCode }) {
+        if hasNDEFService {
             do {
                 let attributeBlocks = try await felicaTransport.readWithoutEncryption(
                     serviceCode: FeliCaType3Reader.readServiceCode,
@@ -203,12 +213,7 @@ public extension CoreExtendedNFC {
         }
 
         if let attributeInfo = ndefAttributeInfo {
-            facts.append(contentsOf: [
-                .init(key: "NDEF Bytes", value: "\(attributeInfo.ndefLength)"),
-                .init(key: "Max Read Blocks", value: "\(attributeInfo.nbr)"),
-                .init(key: "Max Write Blocks", value: "\(attributeInfo.nbw)"),
-                .init(key: "Read / Write", value: attributeInfo.rwFlag == 0x01 ? "Read-write" : "Read-only"),
-            ])
+            facts.append(contentsOf: feliCaNDEFFacts(attributeInfo))
             capabilities.insert(.readable)
             if attributeInfo.rwFlag == 0x01 {
                 capabilities.insert(.writable)
@@ -228,6 +233,73 @@ public extension CoreExtendedNFC {
             facts: facts,
             capabilities: CardCapability.allCases.filter(capabilities.contains)
         )
+    }
+
+    /// Dump a FeliCa Lite or Lite-S block by block.
+    ///
+    /// These chips have no services to list and stay silent on Request Service (FeliCa
+    /// Lite-S User's Manual 1.4, Table 2-3), so every block is read through the read-only
+    /// service. A block that needs authentication (MC_SP_REG_R_RESTR) is refused with a
+    /// status error; it is left out and the dump marked
+    /// ``CardCapability/partiallyReadable``.
+    static func dumpFeliCaLite(
+        info: CardInfo,
+        transport: any FeliCaTagTransporting
+    ) async throws -> MemoryDump {
+        let blockNumbers = CardInfoRefiner.FeliCaLiteConstants.dumpBlocks(for: info.type)
+        var blocks: [MemoryDump.Block] = []
+        for number in blockNumbers {
+            try Task.checkCancellation()
+            do {
+                let data = try await transport.readWithoutEncryption(
+                    serviceCode: CardInfoRefiner.FeliCaLiteConstants.readOnlyServiceCode,
+                    blockList: [FeliCaFrame.blockListElement(blockNumber: number)]
+                )
+                blocks.append(contentsOf: data.map { .init(number: Int(number), data: $0) })
+            } catch NFCError.felicaBlockReadFailed {}
+        }
+
+        var facts: [MemoryDump.Fact] = [
+            .init(key: "System Code", value: (info.systemCode ?? transport.systemCode).hexString, monospaced: true),
+        ]
+        var capabilities: [CardCapability] = [.readable]
+        if blocks.count < blockNumbers.count {
+            facts.append(.init(
+                key: "Blocks Read",
+                value: "\(blocks.count) of \(blockNumbers.count) (the others need authentication)"
+            ))
+            capabilities = [.authenticationRequired, .partiallyReadable]
+        }
+
+        var ndefMessage: Data?
+        if let block = blocks.first, block.number == 0, let attributeInfo = try? FeliCaAttributeInfo(data: block.data) {
+            do {
+                ndefMessage = try await FeliCaType3Reader(transport: transport).readNDEF()
+                facts.append(contentsOf: feliCaNDEFFacts(attributeInfo))
+                if attributeInfo.rwFlag == 0x01 {
+                    capabilities.append(.writable)
+                }
+            } catch where !isSessionTerminating(error) {
+                // No NDEF in block 0, or part of it needs authentication: keep the blocks.
+            }
+        }
+
+        return MemoryDump(
+            cardInfo: info,
+            blocks: blocks,
+            ndefMessage: ndefMessage,
+            facts: facts,
+            capabilities: CardCapability.allCases.filter(capabilities.contains)
+        )
+    }
+
+    static func feliCaNDEFFacts(_ attributeInfo: FeliCaAttributeInfo) -> [MemoryDump.Fact] {
+        [
+            .init(key: "NDEF Bytes", value: "\(attributeInfo.ndefLength)"),
+            .init(key: "Max Read Blocks", value: "\(attributeInfo.nbr)"),
+            .init(key: "Max Write Blocks", value: "\(attributeInfo.nbw)"),
+            .init(key: "Read / Write", value: attributeInfo.rwFlag == 0x01 ? "Read-write" : "Read-only"),
+        ]
     }
 
     static func dumpISO15693(
