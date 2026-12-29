@@ -91,7 +91,7 @@ extension PassportDetailViewController {
             if record.isImported {
                 return SecurityRow(
                     title: title,
-                    value: String(localized: "Imported, not re-verified"),
+                    value: String(localized: "Not re-verified"),
                     icon: "questionmark.circle",
                     isDestructive: false,
                     isActiveAuthentication: isActiveAuthentication
@@ -149,7 +149,7 @@ extension PassportDetailViewController {
         case .succeeded:
             return String(localized: "Verified against a trusted CSCA")
         case .fallback:
-            return String(localized: "Hashes match; Document Signer certificate not validated to a trusted CSCA")
+            return String(localized: "Hashes match, issuer not verified")
         case .notSupported:
             return String(localized: "No SOD available")
         default:
@@ -162,7 +162,7 @@ extension PassportDetailViewController {
         case .fullyVerified:
             String(localized: "Verified against a trusted CSCA")
         case .signatureVerified:
-            String(localized: "Hashes and signature valid; Document Signer certificate not validated to a trusted CSCA")
+            String(localized: "Signature valid, issuer not verified")
         case .dataGroupHashesVerified, .signatureNotVerified:
             String(localized: "Hashes match; signature not verified")
         case .hashMismatch:

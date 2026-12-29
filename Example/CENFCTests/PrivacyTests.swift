@@ -153,7 +153,7 @@ struct PassportImportTests {
         #expect(rows.count == 6)
         #expect(rows.allSatisfy { $0.icon != "checkmark.circle.fill" })
         #expect(rows.filter { !$0.isPassiveAuthentication }.allSatisfy {
-            $0.value == String(localized: "Imported, not re-verified")
+            $0.value == String(localized: "Not re-verified")
         })
         // Passive Authentication is re-run from the bytes; this file has no SOD.
         #expect(rows.first { $0.isPassiveAuthentication }?.value == String(localized: "Verifying…"))

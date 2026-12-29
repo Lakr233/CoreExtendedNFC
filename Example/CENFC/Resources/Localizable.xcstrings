@@ -23657,54 +23657,54 @@
         }
       }
     },
-    "Imported, not re-verified" : {
+    "Not re-verified" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importiert, nicht erneut geprüft"
+            "value" : "Nicht erneut geprüft"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Imported, not re-verified"
+            "value" : "Not re-verified"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importado, no verificado de nuevo"
+            "value" : "No verificado de nuevo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importé, non revérifié"
+            "value" : "Non revérifié"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "読み込み済み、再検証なし"
+            "value" : "再検証なし"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "가져옴, 재확인 안 됨"
+            "value" : "재확인 안 됨"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Đã nhập, chưa xác minh lại"
+            "value" : "Chưa xác minh lại"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已导入，未重新验证"
+            "value" : "未重新验证"
           }
         }
       }
@@ -24593,54 +24593,54 @@
         }
       }
     },
-    "Hashes match; Document Signer certificate not validated to a trusted CSCA" : {
+    "Hashes match, issuer not verified" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hashes stimmen überein; Document-Signer-Zertifikat nicht gegen vertrauenswürdige CSCA geprüft"
+            "value" : "Hashes stimmen überein, Aussteller nicht geprüft"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hashes match; Document Signer certificate not validated to a trusted CSCA"
+            "value" : "Hashes match, issuer not verified"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los hashes coinciden; el certificado del firmante del documento no se ha validado con una CSCA de confianza"
+            "value" : "Los hashes coinciden, emisor no verificado"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hachages concordants ; certificat Document Signer non validé par un CSCA de confiance"
+            "value" : "Hachages concordants, émetteur non vérifié"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ハッシュ一致。文書署名者証明書は信頼済みの CSCA まで検証されていません"
+            "value" : "ハッシュ一致、発行国は未検証"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "해시 일치, 문서 서명자 인증서가 신뢰할 수 있는 CSCA로 검증되지 않음"
+            "value" : "해시 일치, 발급 국가 확인 안 됨"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hash khớp; chứng chỉ Document Signer chưa được xác thực tới CSCA tin cậy"
+            "value" : "Hash khớp, chưa xác minh quốc gia cấp"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "哈希一致；文档签名者证书未通过到受信任 CSCA 的证书路径验证"
+            "value" : "哈希一致，未验证签发国"
           }
         }
       }
@@ -24697,54 +24697,54 @@
         }
       }
     },
-    "Hashes and signature valid; Document Signer certificate not validated to a trusted CSCA" : {
+    "Signature valid, issuer not verified" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hashes und Signatur gültig; Document-Signer-Zertifikat nicht gegen vertrauenswürdige CSCA geprüft"
+            "value" : "Signatur gültig, Aussteller nicht geprüft"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hashes and signature valid; Document Signer certificate not validated to a trusted CSCA"
+            "value" : "Signature valid, issuer not verified"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hashes y firma válidos; el certificado del firmante del documento no se ha validado con una CSCA de confianza"
+            "value" : "Firma válida, emisor no verificado"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hachages et signature valides ; certificat Document Signer non validé par un CSCA de confiance"
+            "value" : "Signature valide, émetteur non vérifié"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ハッシュと署名は有効。文書署名者証明書は信頼済みの CSCA まで検証されていません"
+            "value" : "署名は有効、発行国は未検証"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "해시 및 서명 유효, 문서 서명자 인증서가 신뢰할 수 있는 CSCA로 검증되지 않음"
+            "value" : "서명 유효, 발급 국가 확인 안 됨"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hash và chữ ký hợp lệ; chứng chỉ Document Signer chưa được xác thực tới CSCA tin cậy"
+            "value" : "Chữ ký hợp lệ, chưa xác minh quốc gia cấp"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "哈希与签名有效；文档签名者证书未通过到受信任 CSCA 的证书路径验证"
+            "value" : "签名有效，未验证签发国"
           }
         }
       }
