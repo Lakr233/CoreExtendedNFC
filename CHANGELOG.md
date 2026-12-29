@@ -57,6 +57,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Example app:** an address that already has its scheme (`https://…`, `tel:…`) is saved as it is in the URI editor. The chosen prefix was put in front of it, which gave `https://https://…`.
 - **Example app:** records scanned from one tag are listed in the order of the tag, and selected records are written from top to bottom of the list.
 - **Example app:** Raw Communication sends APDUs to every card reached over ISO 7816, such as unidentified smart cards, which refused the raw bytes it sent before.
+- **Passport:** Passive Authentication accepts the EF.SOD encodings of three countries whose genuine passports were reported as failed. The signature, the data group hashes and the certification path are checked as before.
+  - China: id-data (`1.2.840.113549.1.7.1`) as eContentType. The signed contentType attribute must still have the same value. New: `SODParser.idDataOID`, `SODParser.eContentTypeOIDs`.
+  - New Zealand: indefinite lengths in the CMS structure. New: `ASN1Parser.replacingIndefiniteLengths(in:)`.
+  - Malaysia: a SignerInfo that lists the attributes of the issuer in another order than the certificate. The certificate is used only when it is the only one embedded and has the same attributes and serial number.
 
 ## [2.1.0] - 2026-10-17
 

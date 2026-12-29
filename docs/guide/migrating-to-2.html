@@ -308,7 +308,7 @@ print(model.mrz?.documentNumber ?? "-", model.securityReport.passiveAuthenticati
 <h3>Stricter Passive and Active Authentication</h3>
 <p>Some chips that reached <code>succeeded</code> or <code>fallback</code> in 1.1.2 now fail. The Passive Authentication stage is <code>failed</code> when:</p>
 <ul>
-<li>EF.SOD's eContentType is not <code>2.23.136.1.1.1</code> (<code>SODParser.ldsSecurityObjectOID</code>), the signed contentType attribute does not match it, the LDSSecurityObject version is not 0 or 1, or there is not exactly one SignerInfo.</li>
+<li>EF.SOD's eContentType is not <code>2.23.136.1.1.1</code> (<code>SODParser.ldsSecurityObjectOID</code>) or id-data (<code>SODParser.idDataOID</code>), the signed contentType attribute does not match it, the LDSSecurityObject version is not 0 or 1, or there is not exactly one SignerInfo.</li>
 <li>The DSC has a keyUsage extension without digitalSignature (<code>trustChainInvalid</code>).</li>
 <li>The LDSSecurityObject names a hash algorithm the library does not know (<code>unsupportedHashAlgorithm</code>; 1.1.2 used the SignedData digest algorithm and reported a hash mismatch).</li>
 <li>A data group that was read is missing from EF.SOD. An empty result (no data group compared) is not reported as <code>succeeded</code>.</li>

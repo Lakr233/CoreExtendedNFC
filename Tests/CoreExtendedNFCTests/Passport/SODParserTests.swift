@@ -318,7 +318,7 @@ struct SODParserTests {
         #expect(throws: NFCError.self) {
             _ = try SODParser.parse(makeUnsignedSOD(
                 ldsSecurityObject: makeLDSSecurityObject(version: 0),
-                eContentTypeOID: "1.2.840.113549.1.7.1"
+                eContentTypeOID: "2.23.136.1.1.2"
             ))
         }
     }
