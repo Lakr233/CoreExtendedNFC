@@ -57,6 +57,16 @@ class TransitBalanceViewController: StackScrollController {
         return sign + body
     }
 
+    /// The balance as stored on the card, with the unit it is stored in: hundredths for
+    /// the currencies with cents (fen).
+    nonisolated static func rawBalanceText(_ balance: TransitBalance) -> String {
+        switch balance.currencyCode {
+        case "SGD": String(localized: "\(String(balance.balanceRaw)) SGD cents")
+        case "CNY", "HKD", "NZD": "\(balance.balanceRaw) × 0.01 \(balance.currencyCode)"
+        default: "\(balance.balanceRaw) \(balance.currencyCode)"
+        }
+    }
+
     /// Formats a transaction's amount with the direction it moved the balance.
     ///
     /// ``TransitTransaction/amount`` is an unsigned magnitude for every reader, so
@@ -211,7 +221,7 @@ class TransitBalanceViewController: StackScrollController {
         addInfoRow(
             icon: "info.circle",
             title: String(localized: "Raw"),
-            value: balance.currencyCode == "SGD" ? String(localized: "\(String(balance.balanceRaw)) SGD cents") : "\(balance.balanceRaw) \(balance.currencyCode)"
+            value: Self.rawBalanceText(balance)
         )
 
         // Transaction History

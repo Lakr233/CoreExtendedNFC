@@ -132,6 +132,18 @@ struct TransitBalanceViewTests {
         #expect(!description.contains(losAngeles.string(from: date)))
     }
 
+    // Octopus, T-Union and Snapper balances are stored in cents (fen): HK$123.40 used to
+    // show as "12340 HKD".
+    @Test(arguments: [("HKD", "12340 × 0.01 HKD"), ("CNY", "12340 × 0.01 CNY"), ("NZD", "12340 × 0.01 NZD"), ("KRW", "12340 KRW")])
+    func `Raw balance names the stored unit`(currencyCode: String, expected: String) {
+        let controller = TransitBalanceViewController()
+        controller.loadViewIfNeeded()
+        controller.displayResults(TransitBalance(serialNumber: "", balanceRaw: 12340, currencyCode: currencyCode, cardName: "Card"))
+
+        let values = infoRows(in: controller.view).map { $0.valueLabel.attributedTitle(for: .normal)?.string }
+        #expect(values.contains(expected))
+    }
+
     @Test
     func `Minor-unit transaction amounts are formatted in the card currency`() {
         // T-Union stores signed fen; a ¥2.50 fare used to show as "-250".

@@ -42,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **ISO 15693:** `ISO15693Transport.send(_:)` throws `iso15693Error(code:)` when the answer has the error flag set, instead of returning the error code as data.
 - **DESFire:** a file that fails with an error other than "access denied" is counted as skipped instead of ending the dump. DESFire Light, which has no GetApplicationIDs, is dumped as a Type 4 tag like NTAG 424 DNA.
 - **DESFire:** `DESFireVersionInfo.cardType` reports hardware type `02h` as MIFARE Plus (SL3); MIFARE Plus EV2 was named DESFire EV2.
+- **Example app:** Transit Balance shows the raw HKD, CNY and NZD balance in the unit the card stores, "12340 × 0.01 HKD" instead of "12340 HKD".
 
 ## [2.1.0] - 2026-10-17
 
