@@ -57,6 +57,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **ISO 15693:** writes and locks set the Option flag for Texas Instruments tags (UID `E0 07`), which Tag-it HF-I tags require. Not yet tested on a real tag; other tags are written as before.
 - **Ultralight:** only NXP chips are identified as Ultralight C. ST25TN and my-d chips were, too; they are now generic Ultralight, with the same 44 pages in a dump but without facts about key pages and authentication they do not have.
 - **Ultralight:** a dump no longer shows the first pages again after the last readable page, and a message cut off there is no longer completed with them.
+- **Example app:** an address that already has its scheme (`https://…`, `tel:…`) is saved as it is in the URI editor. The chosen prefix was put in front of it, which gave `https://https://…`.
 
 ## [2.1.0] - 2026-10-17
 
