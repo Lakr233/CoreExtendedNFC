@@ -87,8 +87,12 @@ struct TransitBalanceViewTests {
         longRow.configure(value: "12")
         controller.view.layoutIfNeeded()
         controller.view.layoutIfNeeded()
-        #expect(!longRow.isValueBelowTitle)
-        #expect(longRow.valueLabel.titleLabel?.numberOfLines == 1)
+        // At the largest text size the title alone fills the row, so even a short
+        // value stays under it.
+        let fitsBesideTitle = contentSize == .large
+        #expect(longRow.isValueBelowTitle == !fitsBesideTitle)
+        #expect(longRow.valueLabel.titleLabel?.numberOfLines == (fitsBesideTitle ? 1 : 0))
+        #expect(longRow.titleLabel.bounds.width >= longRow.titleLabel.intrinsicContentSize.width - 1)
     }
 
     @Test
