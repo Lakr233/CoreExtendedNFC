@@ -135,7 +135,7 @@ try await CoreExtendedNFC.writeNDEF(message, info: info, transport: transport)
 try await CoreExtendedNFC.formatNDEF(info: info, transport: transport)   // Type 2 and Type 5 only
 ```
 
-Type 2 and Type 5 tags must already be NDEF formatted, otherwise the write throws `NFCError.tagNotNDEFFormatted`. A message that does not fit throws `ndefCapacityExceeded(required:capacity:)`. Writing an `NDEFMessage` with no records erases the tag.
+Type 2 and Type 5 tags must already be NDEF formatted, otherwise the write throws `NFCError.tagNotNDEFFormatted`. A message that does not fit throws `ndefCapacityExceeded(required:capacity:)`. Writing an `NDEFMessage` with no records erases the message. `formatNDEF` refuses a Type 2 tag whose chip or memory size is not certain with `tagNotSupported`.
 
 **ISO 15693**
 

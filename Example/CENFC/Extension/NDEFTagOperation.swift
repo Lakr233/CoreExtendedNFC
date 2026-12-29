@@ -33,6 +33,37 @@ nonisolated enum NDEFTagOperation: Sendable {
         default: false
         }
     }
+
+    /// Runs the operation on a connected tag. `setAlertMessage` updates the system NFC sheet.
+    /// When formatting is refused, nothing is written, the message included.
+    @MainActor
+    func perform(
+        on info: CardInfo,
+        transport: any NFCTagTransport,
+        setAlertMessage: (String) -> Void
+    ) async throws {
+        switch self {
+        case .format:
+            setAlertMessage(String(localized: "Formatting…"))
+            try await CoreExtendedNFC.formatNDEF(info: info, transport: transport)
+            setAlertMessage(String(localized: "Format complete"))
+        case let .write(message, summary):
+            setAlertMessage(String(localized: "Writing NDEF…"))
+            try await CoreExtendedNFC.writeNDEF(message, info: info, transport: transport)
+            setAlertMessage(Self.writeCompleteMessage(summary: summary))
+        case let .formatAndWrite(message, summary):
+            setAlertMessage(String(localized: "Formatting…"))
+            try await CoreExtendedNFC.formatNDEF(info: info, transport: transport)
+            setAlertMessage(String(localized: "Writing NDEF…"))
+            try await CoreExtendedNFC.writeNDEF(message, info: info, transport: transport)
+            setAlertMessage(Self.writeCompleteMessage(summary: summary))
+        }
+    }
+
+    private static func writeCompleteMessage(summary: String?) -> String {
+        guard let summary else { return String(localized: "Write complete") }
+        return String(localized: "Write complete (\(summary))")
+    }
 }
 
 extension UIViewController {
@@ -64,22 +95,7 @@ extension UIViewController {
             try Task.checkCancellation()
             let info = try await CoreExtendedNFC.refineCardInfo(coarseInfo, transport: transport)
             family = info.type.family
-            switch operation {
-            case .format:
-                manager.setAlertMessage(String(localized: "Formatting…"))
-                try await CoreExtendedNFC.formatNDEF(info: info, transport: transport)
-                manager.setAlertMessage(String(localized: "Format complete"))
-            case let .write(message, summary):
-                manager.setAlertMessage(String(localized: "Writing NDEF…"))
-                try await CoreExtendedNFC.writeNDEF(message, info: info, transport: transport)
-                manager.setAlertMessage(Self.writeCompleteMessage(summary: summary))
-            case let .formatAndWrite(message, summary):
-                manager.setAlertMessage(String(localized: "Formatting…"))
-                try await CoreExtendedNFC.formatNDEF(info: info, transport: transport)
-                manager.setAlertMessage(String(localized: "Writing NDEF…"))
-                try await CoreExtendedNFC.writeNDEF(message, info: info, transport: transport)
-                manager.setAlertMessage(Self.writeCompleteMessage(summary: summary))
-            }
+            try await operation.perform(on: info, transport: transport, setAlertMessage: manager.setAlertMessage)
             manager.invalidate()
         } catch {
             manager.invalidate(after: error)
@@ -95,11 +111,6 @@ extension UIViewController {
                 presentErrorAlert(for: error)
             }
         }
-    }
-
-    private static func writeCompleteMessage(summary: String?) -> String {
-        guard let summary else { return String(localized: "Write complete") }
-        return String(localized: "Write complete (\(summary))")
     }
 
     private func offerFormatAndWrite(_ message: NDEFMessage, summary: String?, runner: SingleTaskRunner) {

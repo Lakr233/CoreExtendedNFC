@@ -27,6 +27,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - Dump summaries use the singular for a count of one: "1 NDEF record", "1 page", "1 byte". `technicalSummary` is now a short comma-separated line such as "16 pages, 64 bytes, 1 NDEF record" ("16 页，64 字节，1 条 NDEF 记录" in Simplified Chinese) instead of parts joined with " · ", so the text of hex exports and the `technicalSummary` field of JSON exports change.
+- `formatNDEF` writes only the empty message and the Capability Container, and a Type 2 `writeNDEF` only the pages from the message to its terminator. Old data after the message stays in the tag's memory, where NDEF readers do not look; it used to be cleared.
 - `MemoryDump.localizedTechnicalSummaryLines` gives the same summary as lines for display: the size ("16 pages, 64 bytes"), then the NDEF records ("1 NDEF record").
 - `NDEFRecord.displayValue` for a Smart Poster reads "Title (URI)" instead of "Title · URI". Without a title it is the URI alone, not "Untitled · URI".
 - **Example app:** no UI text is joined with " · " or " • " any more. The dump list shows the date and the summary on separate lines, the passport list the document number and the date, and transit transactions the entry, exit and bus on separate lines. The log list reads "time [level] source".
@@ -43,6 +44,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **DESFire:** a file that fails with an error other than "access denied" is counted as skipped instead of ending the dump. DESFire Light, which has no GetApplicationIDs, is dumped as a Type 4 tag like NTAG 424 DNA.
 - **DESFire:** `DESFireVersionInfo.cardType` reports hardware type `02h` as MIFARE Plus (SL3); MIFARE Plus EV2 was named DESFire EV2.
 - **Example app:** Transit Balance shows the raw HKD, CNY and NZD balance in the unit the card stores, "12340 × 0.01 HKD" instead of "12340 HKD".
+
+### Fixed
+
+- **NDEF:** formatting a Type 2 tag no longer makes its Capability Container wrong for good. Page 3 can only gain bits, so it is now read before anything is written.
+  - A tag with a valid Capability Container keeps it, and only its message is emptied. A read-only one throws `tagLocked`.
+  - When the chip or its memory size is not certain, nothing is written and `tagNotSupported` is thrown; the size used to be guessed. This covers blank NTAG I2C, NTAG203, NTAG 223 DNA, Ultralight AES, Ultralight Nano and chips of other makers, and a tag whose page 3 cannot be read. NTAG21x, Ultralight, Ultralight C and Ultralight EV1 are formatted as before.
+  - A page 3 that already has other bits set throws `irreversibleWriteRefused(page: 3)`, and a Capability Container the tag did not store throws `writeFailed(page: 3)`.
+- **NDEF:** a Type 2 write no longer fails on locked pages after the message, and takes fewer page writes.
+- **NDEF:** formatting an ISO 15693 tag takes two to three block writes instead of one per block. An interrupted format leaves an empty message, not old data behind a new Capability Container.
+- **NDEF:** a Type 5 message that fills the data area exactly is written, without the optional terminator, as on Type 2 tags. It was refused as one byte too long.
+- **Ultralight:** only NXP chips are identified as Ultralight C. ST25TN and my-d chips were, too; they are now generic Ultralight, with the same 44 pages in a dump but without facts about key pages and authentication they do not have.
+- **Ultralight:** a dump no longer shows the first pages again after the last readable page, and a message cut off there is no longer completed with them.
 
 ## [2.1.0] - 2026-10-17
 

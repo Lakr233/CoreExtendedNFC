@@ -638,7 +638,7 @@ struct NDEFVectorTests {
     func `Type 2 write keeps control TLVs and stops before reserved bytes`() async throws {
         // Lock Control 01 03 c01022 puts 2 lock bytes at 48 (page 0Ch) and Memory Control
         // 02 03 a00402 reserves page 0Ah, both inside the 48-byte data area: the NDEF TLV
-        // goes after the control TLVs and nothing from page 0Ah on is written.
+        // goes after the control TLVs (page 6) and nothing from page 0Ah on is written.
         let before = Self.type2Pages(
             cc: "E1100600",
             data: "000103c0 10220203 a0040200" + " 00000000 00000000 00000000 a5a5a5a5"
@@ -656,7 +656,7 @@ struct NDEFVectorTests {
         )
 
         let written = Set(transport.sentCommands.filter { $0.first == 0xA2 }.map { $0[$0.startIndex + 1] })
-        #expect(written == Set(4 ... 9))
+        #expect(written == Set(6 ... 9))
         let after = Self.applyingWrites(transport.sentCommands, to: before)
         #expect(after.first { $0.number == 4 }?.data == Self.hex("000103c0"))
         #expect(after.first { $0.number == 6 }?.data.prefix(3) == Self.hex("a00402"))
@@ -680,9 +680,12 @@ struct NDEFVectorTests {
             transport: transport
         )
         #expect(transport.sentCommands.prefix(2) == [Data([0x30, 0x03]), Data([0x30, 0x07])])
-        let blank = Self.type2Pages(cc: "E1101200", data: String(repeating: "00000000", count: 36))
+        let blank = Self.type2Pages(
+            cc: "E1101200",
+            data: "00000000 00000000 00000103 a0104403" + String(repeating: "00000000", count: 32)
+        )
         let after = Self.applyingWrites(transport.sentCommands, to: blank)
-        #expect(after.first { $0.number == 6 }?.data == Self.hex("00000103"))
+        #expect(!transport.sentCommands.contains { $0.first == 0xA2 && $0[$0.startIndex + 1] < 7 })
         #expect(after.first { $0.number == 7 }?.data.prefix(3) == Self.hex("a01044"))
         #expect(NDEFTagMapping.extractType2Message(from: after) == message.data)
     }

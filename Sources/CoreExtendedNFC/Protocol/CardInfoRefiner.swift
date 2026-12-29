@@ -36,8 +36,9 @@ public enum CardInfoRefiner {
             // a `1A 00` probe leaves an Ultralight C mid-authentication, and the
             // MF0ICU2 datasheet ("Authentication" section) aborts that state with
             // a NAK on any command other than the AF second step, so the dump
-            // that follows would fail.
-            if try await commands.probeUltralightCMemory() {
+            // that follows would fail. Only NXP chips (UID byte 0 = 04h) qualify: other
+            // makers' chips without GET_VERSION (ST25TN, my-d) answer the same READ.
+            if info.uid.first == UltralightMemoryMap.nxpManufacturerCode, try await commands.probeUltralightCMemory() {
                 return updated(info, type: .mifareUltralightC)
             }
             return info

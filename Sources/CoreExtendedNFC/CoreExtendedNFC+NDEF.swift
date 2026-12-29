@@ -59,7 +59,8 @@ public extension CoreExtendedNFC {
     /// and the write is refused with ``NFCError/tagNotNDEFFormatted`` when it is
     /// missing, ``NFCError/ndefCapacityExceeded(required:capacity:)`` when the message
     /// does not fit, or ``NFCError/tagLocked`` when it denies write access. Only the
-    /// blocks holding the NDEF TLV are written on Type 5 tags; use
+    /// pages or blocks holding the NDEF TLV and its terminator are written, so old data
+    /// after them stays on the tag, where readers do not look; use
     /// ``formatNDEF(info:transport:)`` to format a blank tag.
     ///
     /// Type 2 and Type 5 writes follow the NFC Forum write procedure: the NDEF TLV
@@ -74,10 +75,9 @@ public extension CoreExtendedNFC {
     /// reserved bytes inside the data area, the message and its padding stop before
     /// the page holding the first of them, and a tag whose reserved bytes share a page
     /// with the control TLVs is refused with ``NFCError/unsupportedOperation(_:)``.
-    /// A Type 2 message that fills the data area exactly is written without a
-    /// Terminator TLV. A Type 5 tag whose CC requires
-    /// the special frame format (CC byte 3 b4) is refused with
-    /// ``NFCError/unsupportedOperation(_:)``.
+    /// A Type 2 or Type 5 message that fills the data area exactly is written without a
+    /// Terminator TLV. A Type 5 tag whose CC requires the special frame format (CC byte 3
+    /// b4) is refused with ``NFCError/unsupportedOperation(_:)``.
     static func writeNDEF(
         _ message: NDEFMessage,
         info: CardInfo,
@@ -108,21 +108,35 @@ public extension CoreExtendedNFC {
         }
     }
 
-    /// Format a blank tag for NDEF use by writing the Capability Container
-    /// and an empty NDEF message area.
+    /// Format a blank tag for NDEF use by writing an empty NDEF message and the
+    /// Capability Container.
     ///
     /// Supported families:
-    /// - Type 2 (Ultralight/NTAG): writes CC to page 3 and clears user pages.
-    /// - Type 5 (ISO 15693): writes a fresh CC to block 0 and clears the data area.
+    /// - Type 2 (Ultralight/NTAG): writes the empty message to page 4, then the CC to page 3,
+    ///   which is read back.
+    /// - Type 5 (ISO 15693): writes the empty message, then a fresh CC to block 0.
     /// - Type 4 and Type 3: CC is managed by tag firmware and cannot be formatted via commands.
     ///
-    /// - Warning: Formatting is destructive and, on Type 2 tags, partly irreversible.
-    ///   It erases the user pages, and page 3 (the CC) is one-time programmable:
-    ///   its bits are OR-ed into the current value and can never be cleared, so
-    ///   a tag whose page 3 already holds other bits keeps them and may end up
-    ///   with an unusable CC. This is the only library path that writes page 3
-    ///   with the irreversible opt-in; ``writeNDEF(_:info:transport:)`` never
-    ///   writes page 3.
+    /// The rest of the memory is not cleared: old data after the empty message stays on the
+    /// tag, but NDEF readers stop at the empty message.
+    ///
+    /// On a Type 2 tag page 3 is read before anything is written, and a refusal leaves the
+    /// tag unchanged:
+    /// - A tag with a valid CC keeps it, and its Lock and Memory Control TLVs, and only the
+    ///   message is emptied. A CC that denies write access throws ``NFCError/tagLocked``.
+    /// - A chip whose product or memory size is not certain, or that does not return page 3,
+    ///   throws ``NFCError/tagNotSupported``: a wrong size in page 3 could never be corrected.
+    ///   Without a valid CC, only the products GET_VERSION identifies and NXP Ultralight and
+    ///   Ultralight C chips with exactly their memory size are formatted.
+    /// - A page 3 with other bits set throws ``NFCError/irreversibleWriteRefused(page:)``.
+    ///
+    /// An ISO 15693 tag that does not report its memory size throws
+    /// ``NFCError/unsupportedOperation(_:)`` before anything is written.
+    ///
+    /// - Warning: Formatting is destructive and, on Type 2 tags, partly irreversible: page 3
+    ///   is one-time programmable, so its bits can never be cleared. This is the only library
+    ///   path that writes page 3 with the irreversible opt-in;
+    ///   ``writeNDEF(_:info:transport:)`` never writes page 3.
     static func formatNDEF(
         info: CardInfo,
         transport: any NFCTagTransport
@@ -170,10 +184,16 @@ public extension CoreExtendedNFC {
               declaredPages > dump.pages.count
         else { return nil }
         let reader = UltralightDump(commands: UltralightCommands(transport: transport))
-        let extraPages = try await reader.readPagesUntilRejected(from: dump.pages.count, to: declaredPages)
-        guard !extraPages.isEmpty,
-              let payload = NDEFTagMapping.extractType2Message(from: dump.pages + extraPages)
-        else { return nil }
+        var extraPages = try await reader.readPagesUntilRejected(from: dump.pages.count, to: declaredPages)
+        guard !extraPages.isEmpty else { return nil }
+        // The last READ rolls over to page 0 when the memory ends inside it.
+        let lastGroup = extraPages.suffix((extraPages.count - 1) % 4 + 1).map(\.data)
+        extraPages.removeLast(lastGroup.count - UltralightDump.pagesBeforeRollOver(
+            in: lastGroup,
+            firstPages: dump.pages.prefix(3).map(\.data),
+            uid: dump.cardInfo.uid
+        ))
+        guard let payload = NDEFTagMapping.extractType2Message(from: dump.pages + extraPages) else { return nil }
         return try? NDEFMessage(data: payload)
     }
 
@@ -258,9 +278,13 @@ public extension CoreExtendedNFC {
         info: CardInfo,
         transport: any NFCTagTransport
     ) async throws {
-        let memory = UltralightMemoryMap.forType(info.type)
+        var memory = UltralightMemoryMap.forType(info.type)
         let commands = UltralightCommands(transport: transport)
         let ccPage = try await commands.readPages(startPage: 3)
+        let cc = [UInt8](ccPage.prefix(4))
+        if cc[0] == 0xE1, Int(cc[2]) * 8 > memory.userDataByteCount {
+            memory = try await UltralightMemoryMap.forTag(info, commands: commands)
+        }
         let capacity = try NDEFTagMapping.type2WritableCapacity(cc: ccPage, memoryMap: memory)
 
         // READ returns pages 3-6; keep the Lock / Memory Control TLVs at the start of
@@ -307,20 +331,24 @@ public extension CoreExtendedNFC {
         memory: UltralightMemoryMap,
         commands: UltralightCommands
     ) async throws {
-        let bytes = try NDEFTagMapping.buildType2Area(
+        let area = try NDEFTagMapping.buildType2Area(
             message: message,
             capacity: capacity,
             preservedPrefix: preservedPrefix,
             endsDataArea: endsDataArea
         )
 
+        // Only the pages from the NDEF TLV to its terminator are written. Readers stop there,
+        // so the pages after it (which may be locked) are neither cleared nor touched.
+        let end = min(preservedPrefix.count + NDEFTagMapping.ndefTLVSize(messageLength: message.count), area.count)
         // Resolve every page address before the first write so an impossible layout
         // is refused up front instead of leaving the tag half-written.
-        let pages = try stride(from: 0, to: bytes.count, by: 4).enumerated().map { index, offset in
-            guard UInt8(exactly: Int(memory.userDataStart) + index) != nil else {
+        let pages = try stride(from: preservedPrefix.count / 4 * 4, to: end, by: 4).map { offset in
+            let page = Int(memory.userDataStart) + offset / 4
+            guard UInt8(exactly: page) != nil else {
                 throw NFCError.unsupportedOperation("Type 2 NDEF area extends beyond page 255")
             }
-            return (block: Int(memory.userDataStart) + index, data: Data(bytes[offset ..< min(offset + 4, bytes.count)]))
+            return (block: page, data: Data(area[offset ..< min(offset + 4, area.count)]))
         }
         // NFC Forum write procedure: TLV length 0 first, the real length last.
         let writes = NDEFTagMapping.lengthLastWriteOrder(
@@ -335,27 +363,71 @@ public extension CoreExtendedNFC {
         }
     }
 
+    /// Format a Type 2 tag. Page 3 is one-time programmable and is read before anything is
+    /// written, so every refusal leaves the tag as it was:
+    /// - a valid CC is kept and only the message is emptied (``NFCError/tagLocked`` when it
+    ///   denies write access);
+    /// - a chip whose product or memory size is not certain is ``NFCError/tagNotSupported``;
+    /// - a page 3 with bits the CC does not have is ``NFCError/irreversibleWriteRefused(page:)``.
     static func formatType2NDEF(
         info: CardInfo,
         transport: any NFCTagTransport
     ) async throws {
-        // Clear user data pages first, then write CC last.
-        // If a write fails mid-way, the tag has no valid CC and won't be
-        // recognised as NDEF-formatted — safer than leaving a CC pointing
-        // at garbage data.
-        let memory = UltralightMemoryMap.forType(info.type)
         let commands = UltralightCommands(transport: transport)
-        try await writeType2Area(Data(), capacity: memory.userDataByteCount, memory: memory, commands: commands)
+        let current = try await [UInt8](readMandatoryType2Page(3, commands: commands).prefix(4))
+        if current[0] == 0xE1, current[1] >> 4 <= 1, current[2] != 0x00 {
+            return try await writeType2NDEF(Data(), info: info, transport: transport)
+        }
 
-        // Write Capability Container to page 3 as the final step
+        try await requireCertainType2Size(info: info, commands: commands)
+        let cc = NDEFTagMapping.buildType2CC(for: info.type)
+        guard zip(current, cc).allSatisfy({ $0 | $1 == $1 }) else {
+            throw NFCError.irreversibleWriteRefused(page: 3)
+        }
+
+        // The CC goes last: a tag left half-way has no valid CC and can be formatted again.
+        let memory = UltralightMemoryMap.forType(info.type)
+        try await writeType2Area(Data(), capacity: memory.userDataByteCount, memory: memory, commands: commands)
         try Task.checkCancellation()
         // The CC is OTP on Type 2 tags (bits can only be set), so opt in explicitly.
-        try await commands.writePage(
-            3,
-            data: NDEFTagMapping.buildType2CC(for: info.type),
-            memoryMap: memory,
-            allowIrreversible: true
-        )
+        try await commands.writePage(3, data: cc, memoryMap: memory, allowIrreversible: true)
+        guard try await commands.readPages(startPage: 3).prefix(4) == cc else {
+            throw NFCError.writeFailed(page: 3)
+        }
+    }
+
+    /// Refuse to choose a data area size for a chip that is not known for certain.
+    ///
+    /// Products identified by GET_VERSION have a known size. Ultralight (MF0ICU1) and
+    /// Ultralight C (MF0ICU2) do not answer it and are recognised by their memory size
+    /// alone, and chips the library does not know (NTAG I2C, Ultralight AES, NTAG203, chips
+    /// of other makers) share the generic Ultralight type. So for these two types the chip
+    /// must be NXP's and its readable memory must end exactly after page 0Fh / 2Bh.
+    static func requireCertainType2Size(info: CardInfo, commands: UltralightCommands) async throws {
+        let lastPage: UInt8
+        switch info.type {
+        case .mifareUltralight: lastPage = 0x0F
+        case .mifareUltralightC: lastPage = 0x2B
+        default: return
+        }
+        guard info.uid.first == UltralightMemoryMap.nxpManufacturerCode,
+              try await !commands.answersRead(at: lastPage + 1)
+        else { throw NFCError.tagNotSupported }
+        _ = try await readMandatoryType2Page(lastPage, commands: commands)
+    }
+
+    /// READ a page every supported Type 2 tag returns. A refused or malformed answer means
+    /// ``NFCError/tagNotSupported``. CoreNFC can report a refusal as a lost tag, so a
+    /// missing answer is only passed on when the tag does not answer a READ of page 0 either.
+    static func readMandatoryType2Page(_ page: UInt8, commands: UltralightCommands) async throws -> Data {
+        do {
+            return try await commands.readPages(startPage: page)
+        } catch where !isSessionTerminating(error) {
+            throw NFCError.tagNotSupported
+        } catch where isMissingTagResponse(error) {
+            guard try await commands.answersRead(at: 0) else { throw error }
+            throw NFCError.tagNotSupported
+        }
     }
 
     /// Write an NDEF message to an NDEF-formatted Type 5 tag.
@@ -424,8 +496,8 @@ public extension CoreExtendedNFC {
         }
     }
 
-    /// Format a Type 5 tag: write a fresh CC and an empty NDEF message, clearing
-    /// the rest of the data area.
+    /// Format a Type 5 tag: write an empty NDEF message and then a fresh CC. Readers stop
+    /// at the zero-length NDEF TLV, so old data after it stays on the tag but is not read.
     ///
     /// On a tag with more than 256 blocks the T5T_Area covers the whole memory
     /// (CC magic E2h, NFC Forum T5T 1.0 §4.3.1) and blocks from 256 on are written
@@ -458,7 +530,11 @@ public extension CoreExtendedNFC {
             }
         }
 
-        for (blockNumber, block) in blocks.enumerated() {
+        // The CC in block 0 goes last, so an interrupted format never announces old data.
+        let ccLength = try NDEFTagMapping.type5CCLength(firstBlock: blocks[0])
+        let usedBytes = ccLength + NDEFTagMapping.ndefTLVSize(messageLength: 0)
+        let usedBlocks = (usedBytes + systemInfo.blockSize - 1) / systemInfo.blockSize
+        for (blockNumber, block) in blocks.prefix(usedBlocks).enumerated().reversed() {
             try Task.checkCancellation()
             try await reader.writeBlock(at: blockNumber, data: block)
         }

@@ -150,9 +150,16 @@ open class UltralightCommands: @unchecked Sendable {
     ///   because CoreNFC reports a NAKed or unanswered optional command the same
     ///   way; the next mandatory command fails if the tag really left the field.
     open func probeUltralightCMemory() async throws -> Bool {
+        try await answersRead(at: 0x2B)
+    }
+
+    /// Whether the tag answers a READ of `page` with 16 bytes. A NAK and a missing answer
+    /// are both `false`; session loss and cancellation are rethrown, as described for
+    /// ``probeUltralightCMemory()``.
+    func answersRead(at page: UInt8) async throws -> Bool {
         let response: Data
         do {
-            response = try await transport.send(Data([0x30, 0x2B]))
+            response = try await transport.send(Data([0x30, page]))
         } catch where isSessionTerminating(error) && !isMissingTagResponse(error) {
             throw error
         } catch {
