@@ -20,6 +20,10 @@ class PassportDetailViewController: StackScrollController, PrivacySensitiveScree
     /// The Passive and Active Authentication rows, replaced once re-verification finishes.
     private weak var passiveAuthenticationRow: UIView?
     private weak var activeAuthenticationRow: UIView?
+    /// Result of the signing key check; `nil` until it finishes.
+    private var signingKeyResult: SigningKeyCheckResult?
+    private var signingKeyTask: Task<Void, Never>?
+    private weak var signingKeyRow: UIView?
 
     private var previewDirectoryURL: URL {
         Self.previewDirectory(for: record.id)
@@ -63,6 +67,7 @@ class PassportDetailViewController: StackScrollController, PrivacySensitiveScree
     deinit {
         decodeTask?.cancel()
         reverifyTask?.cancel()
+        signingKeyTask?.cancel()
         // deinit is nonisolated; only touch Sendable state here.
         try? FileManager.default.removeItem(at: Self.previewDirectory(for: record.id))
     }
@@ -77,6 +82,20 @@ class PassportDetailViewController: StackScrollController, PrivacySensitiveScree
         setupExportButton()
         startDecodingPreviews()
         startReverifyingImportedRecord()
+        startCheckingSigningKey()
+    }
+
+    /// Checks the key that signed the record's EF.SOD off the main thread, then updates its row.
+    private func startCheckingSigningKey() {
+        let passport = record.passport
+        signingKeyTask = Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) {
+                passport.checkSigningKey()
+            }.value
+            guard !Task.isCancelled, let self else { return }
+            signingKeyResult = result
+            signingKeyRow = replaceSecurityRow(signingKeyRow, with: Self.signingKeyRow(for: result))
+        }
     }
 
     /// Re-runs passive authentication for an imported record off the main thread
@@ -331,6 +350,9 @@ class PassportDetailViewController: StackScrollController, PrivacySensitiveScree
             addSecurityRow(row)
             if row.isPassiveAuthentication {
                 passiveAuthenticationRow = stackView.arrangedSubviews[firstNewIndex]
+                let signingKeyIndex = stackView.arrangedSubviews.count
+                addSecurityRow(Self.signingKeyRow(for: signingKeyResult))
+                signingKeyRow = stackView.arrangedSubviews[signingKeyIndex]
             }
             if row.isActiveAuthentication {
                 activeAuthenticationRow = stackView.arrangedSubviews[firstNewIndex]
@@ -348,7 +370,8 @@ class PassportDetailViewController: StackScrollController, PrivacySensitiveScree
         addInfoRow(
             icon: row.icon,
             title: row.title,
-            description: String(localized: "Security mechanism status and result detail."),
+            description: row.description,
+            descriptionStyle: row.showsDescription ? .full : nil,
             value: row.value,
             isDestructive: row.isDestructive
         )

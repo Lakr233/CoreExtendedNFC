@@ -330,7 +330,7 @@ struct SODCountryFormTests {
 
     /// EF.SOD with `sod` in indefinite lengths where New Zealand uses them: ContentInfo, its
     /// content, SignedData, EncapsulatedContentInfo and its content.
-    private static func indefiniteLengthForm(of sod: Data) throws -> Data {
+    static func indefiniteLengthForm(of sod: Data) throws -> Data {
         func indefinite(_ data: Data, path: [Int]) throws -> Data {
             var result = Data()
             for (index, node) in try ASN1Parser.parseTLV(data).enumerated() {

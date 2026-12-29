@@ -159,6 +159,8 @@ struct InfoRowLayoutTests {
     private struct Row {
         let title: String
         let value: String
+        /// Shown on the page when it is not empty.
+        var explanation = ""
     }
 
     private static let securityTitles = [
@@ -181,6 +183,18 @@ struct InfoRowLayoutTests {
         securityTitles.flatMap { title in
             (results + (title == "Passive Authentication" ? passiveAuthenticationResults : []))
                 .map { Row(title: text(title), value: text($0)) }
+        } + signingKeyRows(text)
+    }
+
+    /// Only a weak key is explained on the page.
+    private static func signingKeyRows(_ text: Localizer) -> [Row] {
+        ["Verifying…", "No known weakness found", "Not applicable", "Unable to check"].map {
+            Row(title: text("Signing Key"), value: text($0))
+        } + [
+            "This key can be cracked, so the signature doesn't prove the data is genuine.",
+            "This key can be cracked, and the issuing country has revoked its certificate.",
+        ].map {
+            Row(title: text("Signing Key"), value: text("Weak key"), explanation: text($0))
         }
     }
 
@@ -285,10 +299,17 @@ struct InfoRowLayoutTests {
     private func addRows(_ rows: [Row], to page: PassportDetailViewController) -> [ConfigurableInfoView] {
         let count = infoRows(in: page.view).count
         for row in rows {
-            page.addInfoRow(icon: "checkmark.circle.fill", title: row.title, value: row.value)
+            page.addInfoRow(
+                icon: "checkmark.circle.fill",
+                title: row.title,
+                description: row.explanation,
+                descriptionStyle: row.explanation.isEmpty ? nil : .full,
+                value: row.value
+            )
         }
         let added = Array(infoRows(in: page.view).dropFirst(count))
         #expect(added.map(\.titleLabel.text) == rows.map(\.title))
+        #expect(added.map(\.descriptionLabel.isHidden) == rows.map(\.explanation.isEmpty))
         layOut(page)
         // The titles follow the text size of the page.
         let fontSize = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: page.traitCollection).pointSize
@@ -334,6 +355,15 @@ struct InfoRowLayoutTests {
         #expect(bounds.contains(titleFrame), "title outside the row: \(name)", sourceLocation: sourceLocation)
         #expect(bounds.contains(valueFrame), "value outside the row: \(name)", sourceLocation: sourceLocation)
         #expect(!titleFrame.insetBy(dx: 1, dy: 1).intersects(valueFrame.insetBy(dx: 1, dy: 1)), "title and value overlap: \(name)", sourceLocation: sourceLocation)
+
+        let explanation = row.descriptionLabel
+        guard !explanation.isHidden else { return }
+        #expect(isShownInFull(explanation.text ?? "", font: explanation.font, in: explanation), "explanation cut off: \(name)", sourceLocation: sourceLocation)
+        let explanationFrame = frame(of: explanation, in: row)
+        #expect(bounds.contains(explanationFrame), "explanation outside the row: \(name)", sourceLocation: sourceLocation)
+        for other in [titleFrame, valueFrame] {
+            #expect(!explanationFrame.insetBy(dx: 1, dy: 1).intersects(other.insetBy(dx: 1, dy: 1)), "explanation covered: \(name)", sourceLocation: sourceLocation)
+        }
     }
 
     /// Whether `label` has the lines and the height `text` needs at the label's width.

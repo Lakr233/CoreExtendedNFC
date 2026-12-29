@@ -22,6 +22,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Japanese, French, German, Spanish, Vietnamese and Korean, alongside English and Simplified Chinese. The library's user-facing text (error descriptions, NFC session prompts and dump summaries) and, in the **example app**, CENFC and the CENFC Lite App Clip, including their home screen names, document type names and NFC permission prompts, follow the device language. Spanish is written for Spain.
 
+- `PassportModel.checkSigningKey()` looks for known weaknesses in the RSA key that signed the EF.SOD, offline: close primes (Fermat), a prime shared with one of the published weak certificates, the ROCA fingerprint, and the 59 certificates published at [hannob/passportcerts](https://github.com/hannob/passportcerts), by SHA-256 fingerprint. `SigningKeyChecker` also checks a parsed `SODContent` or a single DER certificate. The result is a `SigningKeyCheckResult`: `noKnownWeakness`, `weak(reasons:isRevoked:)`, `notApplicable` (not an RSA key) or `unableToCheck`. Passive Authentication is unchanged.
+- **Example app:** the passport security report has a Signing Key row with the result of that check, for chip reads, saved records and imported records. A weak key is explained in the row.
+
 - `MemoryDump.localizedSummary`: the dump summary in the user's language (any of the languages above), for showing in an app. `summary` stays in English for exports.
 
 ### Changed
