@@ -414,6 +414,17 @@ struct ISO15693Tests {
         }
     }
 
+    // MARK: Raw requests
+
+    // ISO/IEC 15693-3 §7.4: with Error_flag (b1) set, the answer holds an error code.
+    @Test
+    func `Raw answer with the error flag set throws the tag's error code`() throws {
+        #expect(throws: NFCError.iso15693Error(code: 0x0F)) {
+            _ = try ISO15693Transport.responseData(flags: .error, data: Data([0x0F]))
+        }
+        #expect(try ISO15693Transport.responseData(flags: [], data: Data([0x0F])) == Data([0x0F]))
+    }
+
     // MARK: Extended Get System Information (3Bh)
 
     /// 3Bh response payload (after the response flags) of an ST25DV64K-like tag:
