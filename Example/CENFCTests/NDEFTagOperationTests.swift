@@ -93,4 +93,25 @@ struct NDEFTagOperationTests {
         let info = CardInfo(type: .ntag213, uid: tag.identifier)
         #expect(try await CoreExtendedNFC.readNDEF(info: info, transport: tag) == .text("Hi"))
     }
+
+    @Test
+    func `Selected records are written in list order, not in selection order`() throws {
+        let store = NDEFStore.shared
+        let records = ["1", "2", "3"].map { NDEFDataRecord(name: $0, messageData: NDEFMessage.text("order \($0)").data) }
+        #expect(store.addNew(records) == 3)
+        defer { store.removeItems(Set(records.map(\.id))) }
+
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        let controller = NDEFViewController()
+        window.rootViewController = UINavigationController(rootViewController: controller)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        controller.view.layoutIfNeeded()
+        controller.setEditing(true, animated: false)
+        for row in [2, 0, 1] {
+            controller.tableView.selectRow(at: IndexPath(row: row, section: 0), animated: false, scrollPosition: .none)
+        }
+        #expect(controller.selectedRecords().map(\.name) == ["1", "2", "3"])
+    }
 }

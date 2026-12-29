@@ -224,8 +224,10 @@ class NDEFViewController: ObjectListViewController<NDEFStore>,
         }
     }
 
-    private func selectedRecords() -> [NDEFDataRecord] {
-        guard let indexPaths = tableView.indexPathsForSelectedRows else { return [] }
+    /// The selected records from top to bottom, which is the order they are written in.
+    func selectedRecords() -> [NDEFDataRecord] {
+        // UIKit does not document the order of `indexPathsForSelectedRows`.
+        guard let indexPaths = tableView.indexPathsForSelectedRows?.sorted() else { return [] }
         return indexPaths.compactMap { indexPath in
             guard let id = diffableItemIdentifier(for: indexPath) else { return nil }
             return NDEFStore.shared.record(for: id)
@@ -417,19 +419,11 @@ class NDEFViewController: ObjectListViewController<NDEFStore>,
             manager.setAlertMessage(String(localized: "Read \(message.records.count) record(s)."))
             manager.invalidate()
 
-            var imported = 0
-            var duplicated = 0
-            for ndefRecord in message.records {
-                let singleMessage = NDEFMessage(records: [ndefRecord])
-                let name = autoName(for: ndefRecord)
-                let record = NDEFDataRecord(name: name, messageData: singleMessage.data)
-                if NDEFStore.shared.addIfNew(record) {
-                    imported += 1
-                } else {
-                    duplicated += 1
-                }
+            let records = message.records.map { ndefRecord in
+                NDEFDataRecord(name: autoName(for: ndefRecord), messageData: NDEFMessage(records: [ndefRecord]).data)
             }
-            showImportSummary(imported: imported, duplicated: duplicated)
+            let imported = NDEFStore.shared.addNew(records)
+            showImportSummary(imported: imported, duplicated: records.count - imported)
         } catch {
             manager.invalidate(after: error)
             if !presentNFCErrorAlertIfNeeded(for: error, session: manager) {
