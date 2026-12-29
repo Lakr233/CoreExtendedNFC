@@ -17,7 +17,9 @@ public enum MRZKeyGenerator {
     /// - Parameters:
     ///   - documentNumber: The document number. Shorter numbers are padded with `<` to
     ///     9 characters; longer TD1 numbers (ICAO 9303-5 §4.2.2 overflow into optional data)
-    ///     are used in full, as the BAC/PACE MRZ information requires. Lowercase is uppercased.
+    ///     are used in full, as the BAC/PACE MRZ information requires. Lowercase is uppercased,
+    ///     and characters the MRZ cannot contain (anything but `A`–`Z`, `0`–`9` and `<`), such as
+    ///     spaces and hyphens, are left out.
     ///   - dateOfBirth: Date of birth in YYMMDD format.
     ///   - dateOfExpiry: Date of expiry in YYMMDD format.
     /// - Returns: The MRZ key string for BAC key derivation.
@@ -26,7 +28,9 @@ public enum MRZKeyGenerator {
         dateOfBirth: String,
         dateOfExpiry: String
     ) -> String {
-        let normalizedDocNumber = documentNumber.uppercased()
+        let normalizedDocNumber = documentNumber.uppercased().filter { character in
+            character == "<" || character.isASCII && (character.isLetter || character.isNumber)
+        }
         // Pad to 9 characters with `<`; never truncate long document numbers.
         let paddedDocNumber = normalizedDocNumber.count >= 9
             ? normalizedDocNumber

@@ -101,7 +101,7 @@ public enum DG2Parser {
                 if input[start + i] == 0x00, input[start + i + 1] == 0x00,
                    input[start + i + 2] == 0x00, input[start + i + 3] == 0x0C
                 {
-                    return image(from: i)
+                    return trimmingJP2(image(from: i))
                 }
             }
         }
@@ -119,5 +119,23 @@ public enum DG2Parser {
 
         // Fallback: return entire data
         return Data(input)
+    }
+
+    /// Cut off what follows the codestream box (`jp2c`) of a JP2 file, such as padding, which
+    /// can keep the image from being decoded.
+    ///
+    /// The boxes before it are walked by their lengths (ISO/IEC 15444-1 Annex I.4). `image` is
+    /// returned unchanged when they do not add up or the codestream box has no length.
+    private static func trimmingJP2(_ image: Data) -> Data {
+        var offset = 0
+        while offset + 8 <= image.count {
+            let length = image[offset ..< offset + 4].reduce(0) { $0 << 8 | Int($1) }
+            guard length >= 8, length <= image.count - offset else { break }
+            if image[offset + 4 ..< offset + 8] == Data("jp2c".utf8) {
+                return Data(image[..<(offset + length)])
+            }
+            offset += length
+        }
+        return image
     }
 }

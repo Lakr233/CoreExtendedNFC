@@ -40,6 +40,11 @@ public enum SODParser {
     /// id-icao-mrtd-security-ldsSecurityObject, the eContentType of an EF.SOD
     /// (ICAO 9303-10 §4.6.2).
     public static let ldsSecurityObjectOID = "2.23.136.1.1.1"
+    /// id-data (RFC 5652 §4), the eContentType of the EF.SOD in Chinese passports.
+    public static let idDataOID = "1.2.840.113549.1.7.1"
+    /// eContentType values accepted for an EF.SOD. The signed contentType attribute must
+    /// have the same value.
+    public static let eContentTypeOIDs = [ldsSecurityObjectOID, idDataOID]
     /// Hash algorithm OIDs to names.
     public static let hashAlgorithmNames: [String: String] = [
         "1.3.14.3.2.26": "SHA-1",
@@ -67,8 +72,9 @@ public enum SODParser {
             data
         }
 
-        // Parse ContentInfo SEQUENCE
-        let contentInfoNodes = try ASN1Parser.parseTLV(contentInfoData)
+        // Parse ContentInfo SEQUENCE. New Zealand passports encode it with indefinite
+        // lengths; `rawCMSData` keeps the bytes as read for the signature check.
+        let contentInfoNodes = try ASN1Parser.parseTLV(ASN1Parser.replacingIndefiniteLengths(in: contentInfoData))
         guard let contentInfoSeq = contentInfoNodes.first(where: { $0.tag == 0x30 }) else {
             throw NFCError.dataGroupParseFailed("SOD: Missing ContentInfo SEQUENCE")
         }
@@ -135,10 +141,11 @@ public enum SODParser {
             case 0x30:
                 // EncapsulatedContentInfo SEQUENCE
                 let ecChildren = (try? child.children()) ?? []
-                // eContentType must be id-icao-ldsSecurityObject (ICAO 9303-10 §4.6.2).
+                // eContentType must be id-icao-ldsSecurityObject (ICAO 9303-10 §4.6.2), or
+                // id-data as in Chinese passports.
                 if let contentTypeNode = ecChildren.first, contentTypeNode.tag == 0x06 {
                     let contentType = DG14Parser.decodeOID(contentTypeNode.value)
-                    guard contentType == Self.ldsSecurityObjectOID else {
+                    guard Self.eContentTypeOIDs.contains(contentType) else {
                         throw NFCError.dataGroupParseFailed(
                             "SOD: eContentType is \(contentType), expected \(Self.ldsSecurityObjectOID)"
                         )

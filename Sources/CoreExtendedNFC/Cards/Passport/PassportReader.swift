@@ -211,6 +211,18 @@ open class PassportReader: @unchecked Sendable {
         var activeAuthResult: ActiveAuthenticationResult?
         var activeAuthFailure: String?
         let activeAuthPublicKey = session.rawDataGroups[.dg15].flatMap { try? DG15Parser.parse($0) }
+
+        // The signature algorithm of an ECDSA key is in DG14 (ICAO 9303-11 §6.1). DG14 is
+        // read only when listed: selecting an absent file can end the session before AA.
+        if performActiveAuth, case .ecdsa = activeAuthPublicKey, session.status[.dg14] == nil {
+            try await readSODIndexIfNeeded(before: .dg14)
+            if session.isListed(.dg14) == true, session.secureMessagingEnded == nil {
+                try Task.checkCancellation()
+                onProgress?(String(localized: "Reading security data…", bundle: .module))
+                try await session.read(.dg14) { try await readDataGroup(.dg14, transport: smTransport) }
+            }
+        }
+
         if performActiveAuth, let publicKey = activeAuthPublicKey {
             if let reason = session.secureMessagingEnded {
                 activeAuthFailure = "Active Authentication could not run although DG15 is present: secure messaging "
@@ -546,12 +558,15 @@ open class PassportReader: @unchecked Sendable {
         )
     }
 
+    /// Read EF.CardAccess from the Master File.
+    ///
+    /// Chips support SELECT MF with the file identifier `3F00`, without data, or not at all
+    /// (ICAO 9303-10 §3.6.1.1 recommends not using it). `3F00` goes first: some chips answer
+    /// the form without data with 9000 and do not select the Master File. EF.CardAccess is
+    /// selected even when both forms are refused.
     open func readCardAccess(transport: any NFCTagTransport) async throws -> Data {
-        let selectMasterResponse = try await transport.sendAPDU(.selectMasterFile())
-        guard selectMasterResponse.isSuccess else {
-            throw NFCError.dataGroupNotAvailable(
-                "SELECT MF failed: SW=\(String(format: "%04X", selectMasterResponse.statusWord))"
-            )
+        if try await !transport.sendAPDU(.selectMasterFile()).isSuccess {
+            _ = try await transport.sendAPDU(.selectMasterFileWithoutData())
         }
 
         let selectCardAccessResponse = try await transport.sendAPDU(.selectEF(id: CardAccessParser.fileID))
@@ -709,7 +724,7 @@ open class PassportReader: @unchecked Sendable {
     ///
     /// - Important: Full AA verification requires OpenSSL or equivalent:
     ///   - RSA AA uses ISO 9796-2 message recovery (not standard PKCS#1 verify)
-    ///   - ECDSA AA uses plain (r||s) signatures (not DER-encoded)
+    ///   - ECDSA AA uses plain (r||s) signatures; DER-encoded ones are accepted too
     ///   Without these capabilities, AA returns `.notImplemented` status.
     ///
     /// References:
@@ -738,7 +753,8 @@ open class PassportReader: @unchecked Sendable {
         )
         let response = try await transport.sendAPDU(authAPDU)
 
-        guard response.isSuccess else {
+        // 6282: end of data before Le bytes; some chips return the whole signature with it.
+        guard response.isSuccess || (response.statusWord == 0x6282 && !response.data.isEmpty) else {
             return ActiveAuthenticationResult(
                 success: false,
                 details: "The chip refused INTERNAL AUTHENTICATE although DG15 is present "

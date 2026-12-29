@@ -189,13 +189,16 @@ public extension SODParser {
             else {
                 return .invalid
             }
+            let signerInfo = OpaquePointer(signerInfoPointer)
 
-            // The eContentType must be id-icao-ldsSecurityObject, and the signed
+            // The eContentType must be one of `eContentTypeOIDs`, and the signed
             // contentType attribute must equal it (RFC 5652 §11.1). CMS_verify checks
             // neither, and eContentType itself is not covered by the signature.
-            guard hasLDSSecurityObjectContentType(cms: cms, signerInfo: OpaquePointer(signerInfoPointer)) else {
+            guard hasAcceptedContentType(cms: cms, signerInfo: signerInfo) else {
                 return .invalid
             }
+
+            setSignerCertificateWithReorderedIssuer(cms: cms, signerInfo: signerInfo)
 
             // The signer certificate is checked against the CSCA anchors separately, on
             // the exact certificate CMS_verify used (see verifyPassiveAuthentication).
@@ -233,16 +236,15 @@ public extension SODParser {
         #endif
     }
 
-    /// Whether the CMS eContentType is id-icao-ldsSecurityObject and the SignerInfo's
+    /// Whether the CMS eContentType is one of ``eContentTypeOIDs`` and the SignerInfo's
     /// signed contentType attribute (exactly one, single-valued) has the same value.
-    private static func hasLDSSecurityObjectContentType(cms: OpaquePointer, signerInfo: OpaquePointer) -> Bool {
-        guard let expected = ldsSecurityObjectOID.withCString({ OBJ_txt2obj($0, 1) }) else {
-            return false
-        }
-        defer { ASN1_OBJECT_free(expected) }
-
+    private static func hasAcceptedContentType(cms: OpaquePointer, signerInfo: OpaquePointer) -> Bool {
         guard let eContentType = CMS_get0_eContentType(cms),
-              OBJ_cmp(eContentType, expected) == 0,
+              eContentTypeOIDs.contains(where: { oid in
+                  guard let accepted = OBJ_txt2obj(oid, 1) else { return false }
+                  defer { ASN1_OBJECT_free(accepted) }
+                  return OBJ_cmp(eContentType, accepted) == 0
+              }),
               let contentTypeAttributeOID = OBJ_nid2obj(NID_pkcs9_contentType),
               let attributeValue = CMS_signed_get0_data_by_OBJ(
                   signerInfo,
@@ -254,6 +256,51 @@ public extension SODParser {
             return false
         }
         return OBJ_cmp(OpaquePointer(attributeValue), eContentType) == 0
+    }
+
+    /// Set the only embedded certificate as the signer's when the SignerInfo names its
+    /// serial number and issuer, but lists the issuer's attributes in another order.
+    ///
+    /// Malaysian passports do this, and OpenSSL compares names in order, so CMS_verify finds
+    /// no certificate. The SignerInfo's name only selects a certificate and is not covered by
+    /// the signature: the key of this certificate must still verify the signature, and the
+    /// certificate goes through ``verifyTrustChain(documentSignerCertificateDER:trustAnchorsDER:)``.
+    private static func setSignerCertificateWithReorderedIssuer(cms: OpaquePointer, signerInfo: OpaquePointer) {
+        guard let certificates = CMS_get1_certs(cms) else { return }
+        defer { freeCertificates(certificates) }
+
+        var issuer: OpaquePointer?
+        var serialNumber: OpaquePointer?
+        guard OPENSSL_sk_num(certificates) == 1,
+              let certificate = OPENSSL_sk_value(certificates, 0).map({ OpaquePointer($0) }),
+              CMS_SignerInfo_cert_cmp(signerInfo, certificate) != 0,
+              CMS_SignerInfo_get0_signer_id(signerInfo, nil, &issuer, &serialNumber) == 1,
+              let issuer, let serialNumber,
+              ASN1_INTEGER_cmp(serialNumber, X509_get0_serialNumber(certificate)) == 0,
+              let signerIssuer = sortedAttributes(of: issuer),
+              let certificateIssuer = X509_get_issuer_name(certificate).flatMap(sortedAttributes(of:)),
+              signerIssuer == certificateIssuer
+        else {
+            return
+        }
+        CMS_SignerInfo_set1_signer_cert(signerInfo, certificate)
+    }
+
+    /// The encoded relative distinguished names of an X.509 name, sorted by their bytes.
+    private static func sortedAttributes(of name: OpaquePointer) -> [Data]? {
+        encodeDER { i2d_X509_NAME(name, $0) }
+            .flatMap { try? ASN1Parser.parseTLV($0).first?.children() }?
+            .map(\.value)
+            .sorted { $0.lexicographicallyPrecedes($1) }
+    }
+
+    private static func freeCertificates(_ certificates: OpaquePointer) {
+        for index in 0 ..< OPENSSL_sk_num(certificates) {
+            if let certificate = OPENSSL_sk_value(certificates, index) {
+                X509_free(OpaquePointer(certificate))
+            }
+        }
+        OPENSSL_sk_free(certificates)
     }
 
     /// DER of the embedded certificate that the (single) SignerInfo's SID identifies.
@@ -278,14 +325,7 @@ public extension SODParser {
                 return nil
             }
             let signerInfo = OpaquePointer(signerInfoPointer)
-            defer {
-                for index in 0 ..< OPENSSL_sk_num(certificates) {
-                    if let certificate = OPENSSL_sk_value(certificates, index) {
-                        X509_free(OpaquePointer(certificate))
-                    }
-                }
-                OPENSSL_sk_free(certificates)
-            }
+            defer { freeCertificates(certificates) }
 
             for index in 0 ..< OPENSSL_sk_num(certificates) {
                 guard let certificatePointer = OPENSSL_sk_value(certificates, index) else { continue }
@@ -301,12 +341,17 @@ public extension SODParser {
     }
 
     private static func encodeX509Certificate(_ certificate: OpaquePointer) -> Data? {
-        let length = i2d_X509(certificate, nil)
+        encodeDER { i2d_X509(certificate, $0) }
+    }
+
+    /// Output of an OpenSSL `i2d` function, called for the length and then for the bytes.
+    private static func encodeDER(_ i2d: (UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32) -> Data? {
+        let length = i2d(nil)
         guard length > 0 else { return nil }
         var bytes = [UInt8](repeating: 0, count: Int(length))
         let written = bytes.withUnsafeMutableBufferPointer { buffer -> Int32 in
             var cursor = buffer.baseAddress
-            return i2d_X509(certificate, &cursor)
+            return i2d(&cursor)
         }
         guard written == length else { return nil }
         return Data(bytes)

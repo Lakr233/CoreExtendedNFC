@@ -56,6 +56,7 @@ public struct TLVHeader: Sendable, Equatable {
 ///
 /// Malformed input (truncated tags, lengths that overflow or exceed the remaining data,
 /// indefinite lengths) throws ``NFCError/dataGroupParseFailed(_:)``; it never traps.
+/// ``replacingIndefiniteLengths(in:)`` converts indefinite lengths first where they occur.
 /// Offsets passed to ``parseTag(_:at:)`` and ``parseLength(_:at:)`` are relative to
 /// `data.startIndex`, so sliced `Data` is safe to pass.
 public enum ASN1Parser {
@@ -199,6 +200,60 @@ public enum ASN1Parser {
         }
 
         return (length, 1 + numBytes)
+    }
+
+    /// Re-encode the element in `data` with definite lengths when it has an indefinite
+    /// length (X.690 §8.1.3.6), so that ``parseTLV(_:)`` can read it.
+    ///
+    /// Children with an indefinite length are converted too; children with a definite
+    /// length are copied unchanged. An element that starts with a definite length is
+    /// returned as is.
+    ///
+    /// - Throws: ``NFCError/dataGroupParseFailed(_:)`` when end-of-contents octets are
+    ///   missing or followed by more data, for an indefinite length on a primitive tag, and
+    ///   for nesting deeper than ``maxSearchDepth``.
+    public static func replacingIndefiniteLengths(in data: Data) throws -> Data {
+        let (_, tagBytes) = try parseTag(data, at: 0)
+        guard tagBytes < data.count, data[data.startIndex + tagBytes] == 0x80 else { return data }
+
+        let (element, end) = try definiteLengthElement(in: data, at: 0, depth: 0)
+        guard end == data.count else {
+            throw NFCError.dataGroupParseFailed("Data after the end-of-contents octets")
+        }
+        return element
+    }
+
+    /// The element at `offset` with definite lengths, and the offset after it.
+    private static func definiteLengthElement(in data: Data, at offset: Int, depth: Int) throws -> (Data, Int) {
+        let base = data.startIndex
+        let (tag, tagBytes) = try parseTag(data, at: offset)
+        var position = offset + tagBytes
+
+        guard position < data.count, data[base + position] == 0x80 else {
+            let (length, lengthBytes) = try parseLength(data, at: position)
+            position += lengthBytes
+            guard length <= data.count - position else {
+                throw NFCError.dataGroupParseFailed("TLV length \(length) exceeds the \(data.count - position) bytes left")
+            }
+            return (Data(data[base + offset ..< base + position + length]), position + length)
+        }
+
+        guard isConstructedTag(tag), depth < maxSearchDepth else {
+            throw NFCError.dataGroupParseFailed("Unsupported indefinite length at offset \(offset)")
+        }
+        position += 1
+        var value = Data()
+        while true {
+            guard position + 1 < data.count else {
+                throw NFCError.dataGroupParseFailed("Missing end-of-contents octets")
+            }
+            if data[base + position] == 0x00, data[base + position + 1] == 0x00 {
+                return (encodeTLV(tag: tag, value: value), position + 2)
+            }
+            let (child, end) = try definiteLengthElement(in: data, at: position, depth: depth + 1)
+            value.append(child)
+            position = end
+        }
     }
 
     /// Encode a length value to BER definite form (short form below 0x80, otherwise

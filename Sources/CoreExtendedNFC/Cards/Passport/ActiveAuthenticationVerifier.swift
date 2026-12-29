@@ -184,9 +184,11 @@ public enum ActiveAuthenticationVerifier {
             defer { EVP_PKEY_free(publicKey) }
 
             // BSI TR-03111 §5.2.1 plain format: r and s are each exactly as long as
-            // the curve order.
+            // the curve order. Some chips return the DER SEQUENCE of r and s instead;
+            // OpenSSL rejects any encoding of it that is not DER.
             let orderLength = (Int(EVP_PKEY_get_bits(publicKey)) + 7) / 8
-            guard orderLength > 0, signature.count == 2 * orderLength else {
+            let isPlain = signature.count == 2 * orderLength
+            guard orderLength > 0, isPlain || signature.first == 0x30 else {
                 return ActiveAuthenticationResult(
                     success: false,
                     details: "ECDSA Active Authentication signature is \(signature.count) bytes; "
@@ -196,7 +198,7 @@ public enum ActiveAuthenticationVerifier {
             }
 
             do {
-                let derSignature = try convertPlainECDSASignatureToDER(signature)
+                let derSignature = isPlain ? try convertPlainECDSASignatureToDER(signature) : signature
                 let verified = verifySignature(
                     data: challenge,
                     signature: derSignature,

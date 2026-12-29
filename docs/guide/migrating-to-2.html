@@ -308,12 +308,12 @@ print(model.mrz?.documentNumber ?? "-", model.securityReport.passiveAuthenticati
 <h3>Stricter Passive and Active Authentication</h3>
 <p>Some chips that reached <code>succeeded</code> or <code>fallback</code> in 1.1.2 now fail. The Passive Authentication stage is <code>failed</code> when:</p>
 <ul>
-<li>EF.SOD's eContentType is not <code>2.23.136.1.1.1</code> (<code>SODParser.ldsSecurityObjectOID</code>), the signed contentType attribute does not match it, the LDSSecurityObject version is not 0 or 1, or there is not exactly one SignerInfo.</li>
+<li>EF.SOD's eContentType is not <code>2.23.136.1.1.1</code> (<code>SODParser.ldsSecurityObjectOID</code>) or id-data (<code>SODParser.idDataOID</code>), the signed contentType attribute does not match it, the LDSSecurityObject version is not 0 or 1, or there is not exactly one SignerInfo.</li>
 <li>The DSC has a keyUsage extension without digitalSignature (<code>trustChainInvalid</code>).</li>
 <li>The LDSSecurityObject names a hash algorithm the library does not know (<code>unsupportedHashAlgorithm</code>; 1.1.2 used the SignedData digest algorithm and reported a hash mismatch).</li>
 <li>A data group that was read is missing from EF.SOD. An empty result (no data group compared) is not reported as <code>succeeded</code>.</li>
 </ul>
-<p>A valid signature without a validated certification path is <code>fallback</code>. Active Authentication is <code>failed</code> for RSA moduli under 1024 bits (<code>ActiveAuthenticationVerifier.minimumRSAModulusBits</code>), RSA signatures that are not exactly the modulus length, ECDSA signatures whose <code>r</code> / <code>s</code> are not exactly the curve order length, and a DG15 hash mismatch. Revocation (CRLs) is not checked, and CSCA link certificates must be supplied in <code>trustAnchorsDER</code> with their CSCA.</p>
+<p>A valid signature without a validated certification path is <code>fallback</code>. Active Authentication is <code>failed</code> for RSA moduli under 1024 bits (<code>ActiveAuthenticationVerifier.minimumRSAModulusBits</code>), RSA signatures that are not exactly the modulus length, plain ECDSA signatures whose <code>r</code> / <code>s</code> are not exactly the curve order length, and a DG15 hash mismatch. Revocation (CRLs) is not checked, and CSCA link certificates must be supplied in <code>trustAnchorsDER</code> with their CSCA.</p>
 <pre><code class="language-swift">let report = passport.securityReport
 switch report.passiveAuthentication.status {
 case .succeeded: showVerified()
