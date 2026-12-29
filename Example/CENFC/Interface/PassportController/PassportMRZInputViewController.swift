@@ -1,3 +1,4 @@
+import AVFoundation
 import ConfigurableKit
 import CoreExtendedNFC
 import SnapKit
@@ -97,6 +98,10 @@ class PassportMRZInputViewController: StackScrollController, PrivacySensitiveScr
     override func setupContentViews() {
         super.setupContentViews()
 
+        if PassportCamera.rearCamera != nil {
+            addCameraRow()
+        }
+
         addSectionHeader(String(localized: "Document Number"))
         stackView.addArrangedSubviewWithMargin(documentNumberField) { $0.top = 8; $0.bottom = 8 }
         stackView.addArrangedSubview(SeparatorView())
@@ -110,6 +115,87 @@ class PassportMRZInputViewController: StackScrollController, PrivacySensitiveScr
         stackView.addArrangedSubview(SeparatorView())
 
         addSectionFooter(String(localized: "Enter the document number, date of birth, and date of expiry from the machine-readable zone of your passport. They are used to unlock the chip."))
+    }
+
+    // MARK: - Camera
+
+    /// Looks like a `ConfigurablePageView`, whose title cannot wrap at large text sizes.
+    private func addCameraRow() {
+        var configuration = UIButton.Configuration.plain()
+        configuration.title = String(localized: "Fill In with Camera")
+        configuration.image = UIImage(systemName: "camera")
+        configuration.imagePadding = 8
+        configuration.baseForegroundColor = .label
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 0, bottom: 12, trailing: 32)
+        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = UIFontMetrics(forTextStyle: .subheadline)
+                .scaledFont(for: .systemFont(ofSize: 15, weight: .semibold))
+            return attributes
+        }
+        let row = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
+            Task { await self?.openCamera() }
+        })
+        row.contentHorizontalAlignment = .leading
+        row.snp.makeConstraints { $0.height.greaterThanOrEqualTo(44) }
+
+        let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
+        chevron.tintColor = .secondaryLabel
+        row.addSubview(chevron)
+        chevron.snp.makeConstraints { $0.trailing.centerY.equalToSuperview() }
+
+        stackView.addArrangedSubviewWithMargin(row) { $0.top = 8; $0.bottom = 8 }
+        stackView.addArrangedSubview(SeparatorView())
+    }
+
+    private func openCamera() async {
+        view.endEditing(true)
+        // Asks the first time only.
+        guard await AVCaptureDevice.requestAccess(for: .video) else {
+            presentOpenSettingsAlert(
+                title: String(localized: "Camera Access Needed"),
+                message: String(localized: "Allow camera access in Settings, or enter the details by hand.")
+            )
+            return
+        }
+        // A second tap, or a chip read that has started, comes too late.
+        guard navigationController?.topViewController === self, !readTask.isRunning else { return }
+        guard let camera = PassportCamera.rearCamera.flatMap(PassportCamera.init(device:)) else {
+            presentCameraFailedAlert()
+            return
+        }
+        let page = PassportCameraViewController(camera: camera)
+        page.onFinish = { [weak self] fields in
+            guard let self else { return }
+            navigationController?.popToViewController(self, animated: true)
+            if let fields {
+                fill(with: fields)
+            } else {
+                presentCameraFailedAlert()
+            }
+        }
+        navigationController?.pushViewController(page, animated: true)
+    }
+
+    private func presentCameraFailedAlert() {
+        presentInfoAlert(
+            title: String(localized: "Unable to Open Camera"),
+            message: String(localized: "Try again, or enter the details by hand.")
+        )
+    }
+
+    /// Fills in what the camera read. Reading the chip stays up to the user.
+    func fill(with fields: MRZFields) {
+        documentNumberField.text = fields.documentNumber
+        dobPicker.date = fields.dateOfBirth
+        expiryPicker.date = fields.dateOfExpiry
+
+        // After what VoiceOver says about the page coming back.
+        let announcement = NSAttributedString(
+            string: String(localized: "Details filled in. Check them, then read the chip."),
+            attributes: [.accessibilitySpeechQueueAnnouncement: true]
+        )
+        UIAccessibility.post(notification: .announcement, argument: announcement)
     }
 
     // MARK: - Scan

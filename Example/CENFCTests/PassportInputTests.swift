@@ -2,6 +2,7 @@
 import CoreExtendedNFC
 import Foundation
 import Testing
+import UIKit
 
 struct PassportInputTests {
     @Test
@@ -37,5 +38,39 @@ struct PassportInputTests {
             dateOfExpiry: "940623"
         )
         #expect(key == "L898902C<369080619406236")
+    }
+    // MARK: - Camera
+
+    @MainActor @Test
+    func `What the camera read goes into all three fields`() throws {
+        let page = PassportMRZInputViewController()
+        page.loadViewIfNeeded()
+        try page.fill(with: #require(MRZTextParser.fields(in: makePassport())))
+
+        #expect(views(UITextField.self, in: page.view).map(\.text) == ["L898902C3"])
+        #expect(views(UIDatePicker.self, in: page.view).map { PassportMRZInputViewController.mrzDate($0.date) } == ["740812", "320415"])
+        // Reading the chip is up to the user.
+        #expect(page.navigationItem.rightBarButtonItem?.isEnabled == true)
+    }
+
+    @MainActor @Test
+    func `The camera entry shows only where there is a camera`() {
+        let page = PassportMRZInputViewController()
+        page.loadViewIfNeeded()
+        let title = String(localized: "Fill In with Camera")
+        let entries = views(UIButton.self, in: page.view).filter { $0.configuration?.title == title }
+        #expect(entries.count == (PassportCamera.rearCamera == nil ? 0 : 1))
+    }
+
+    @Test
+    func `Only the app asks for the camera, not the App Clip`() throws {
+        let clip = try #require(Bundle(url: Bundle.main.bundleURL.appendingPathComponent("AppClips/CENFCClip.app")))
+        #expect(Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") is String)
+        #expect(clip.object(forInfoDictionaryKey: "NSCameraUsageDescription") == nil)
+    }
+
+    @MainActor
+    private func views<View: UIView>(_: View.Type, in view: UIView) -> [View] {
+        view.subviews.flatMap { ([$0 as? View].compactMap(\.self)) + views(View.self, in: $0) }
     }
 }

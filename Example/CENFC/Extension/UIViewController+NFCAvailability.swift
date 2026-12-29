@@ -32,11 +32,15 @@ extension UIViewController {
 
     /// Shows an alert explaining NFC is not available, with a button to open Settings.
     private func presentNFCNotAvailableAlert() {
-        let alert = UIAlertController(
+        presentOpenSettingsAlert(
             title: String(localized: "NFC Not Available"),
-            message: String(localized: "NFC is required to scan tags and read cards. Please check that NFC is enabled in Settings."),
-            preferredStyle: .alert
+            message: String(localized: "NFC is required to scan tags and read cards. Please check that NFC is enabled in Settings.")
         )
+    }
+
+    /// Shows an alert about something only Settings can change, with a button to open them.
+    func presentOpenSettingsAlert(title: String, message: String) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(
             title: String(localized: "Open Settings"),
             style: .default
