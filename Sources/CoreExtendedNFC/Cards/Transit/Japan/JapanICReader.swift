@@ -5,7 +5,7 @@ import Foundation
 ///
 /// ## Requirements
 /// The consumer app must register system code `0x0003` in its Info.plist
-/// under `com.apple.developer.nfc.readersession.felicasystemcodes`.
+/// under `com.apple.developer.nfc.readersession.felica.systemcodes`.
 ///
 /// ## References
 /// - CJRC system code 0x0003

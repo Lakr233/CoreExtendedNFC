@@ -590,6 +590,67 @@ struct NDEFTests {
         #expect(transport.readStartPages.allSatisfy { $0 < 16 })
     }
 
+    // MARK: - Type 2 dump of a product with an unknown memory size
+
+    // An NTAG203 (42 pages, CC E1 10 12 00) refuses GET_VERSION, so it is dumped as a
+    // generic Ultralight with a 16-page map; the dump must hold what readNDEF finds.
+    @Test
+    func `Generic Type 2 dump follows the CC data area and is marked partial`() async throws {
+        let message = NDEFMessage.uri("https://example.com/" + String(repeating: "c", count: 80))
+        let transport = MemoryType2Transport(
+            pageCount: 42,
+            cc: Data([0xE1, 0x10, 0x12, 0x00]),
+            tlvArea: Data([0x03, UInt8(message.data.count)]) + message.data + Data([0xFE])
+        )
+        let info = CardInfo(type: .mifareUltralight, uid: transport.identifier)
+
+        let dump = try await CoreExtendedNFC.dumpCard(info: info, transport: transport)
+
+        #expect(dump.pages.map { Int($0.number) } == Array(0 ..< 40)) // before: 16 pages, no message, .readable
+        #expect(dump.pages.last?.data == Data(transport.memory[39 * 4 ..< 40 * 4]))
+        #expect(dump.parsedNDEFMessage == message)
+        #expect(dump.capabilities == [.partiallyReadable])
+        #expect(dump.facts.contains(.init(key: "Pages", value: "40")))
+        #expect(dump.facts.contains(.init(key: "NDEF Bytes", value: "\(message.data.count)")))
+        #expect(dump.facts.contains { $0.key == "Memory Size" })
+        #expect(try await CoreExtendedNFC.readNDEF(info: info, transport: transport) == message)
+    }
+
+    @Test
+    func `Generic Type 2 dump stops at the first refused page`() async throws {
+        let transport = MemoryType2Transport(
+            pageCount: 24,
+            cc: Data([0xE1, 0x10, 0x6D, 0x00]),
+            tlvArea: Data([0x03, 0x00, 0xFE])
+        )
+        let info = CardInfo(type: .mifareUltralight, uid: transport.identifier)
+
+        let dump = try await CoreExtendedNFC.dumpCard(info: info, transport: transport)
+
+        #expect(dump.pages.count == 24)
+        #expect(dump.capabilities == [.partiallyReadable])
+    }
+
+    // MF0ICU1 §7.6.5: READ 0Fh returns pages 0Fh, 00h, 01h and 02h on the 16-page
+    // Ultralight, so its dump is complete; a larger tag goes on with page 10h.
+    @Test(arguments: [(16, [CardCapability.readable]), (60, [.partiallyReadable])])
+    func `Generic Type 2 dump is complete only when the tag ends at page 15`(
+        pageCount: Int, capabilities: [CardCapability]
+    ) async throws {
+        let transport = MemoryType2Transport(
+            pageCount: pageCount,
+            cc: Data([0xE1, 0x10, 0x06, 0x00]),
+            tlvArea: Data([0x03, 0x00, 0xFE])
+        )
+        let info = CardInfo(type: .mifareUltralight, uid: transport.identifier)
+
+        let dump = try await CoreExtendedNFC.dumpCard(info: info, transport: transport)
+
+        #expect(dump.pages.count == 16)
+        #expect(dump.capabilities == capabilities)
+        #expect(dump.facts.contains { $0.key == "Memory Size" } == (pageCount != 16))
+    }
+
     // MARK: - Erased tags read as ndefMessageNotFound on every family
 
     @Test

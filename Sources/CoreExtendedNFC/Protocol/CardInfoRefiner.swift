@@ -144,7 +144,7 @@ public enum CardInfoRefiner {
             return info
         }
 
-        if let detectedType = await detectByProbing(transport: iso7816Transport) {
+        if let detectedType = try await detectByProbing(transport: iso7816Transport) {
             return updated(info, type: detectedType)
         }
 
@@ -171,9 +171,12 @@ public enum CardInfoRefiner {
         return nil
     }
 
+    /// Try the eMRTD, NDEF and DESFire applications; `nil` when the card has none of them.
+    ///
+    /// - Throws: Session loss and cancellation, which say nothing about the card.
     public static func detectByProbing(
         transport: any ISO7816TagTransporting
-    ) async -> CardType? {
+    ) async throws -> CardType? {
         // Keep a successful passport SELECT as a fallback signal only.
         // Some ISO 7816 tags are permissive about AID selection, so returning
         // ePassport immediately would misclassify Type 4 NDEF tags.
@@ -181,17 +184,17 @@ public enum CardInfoRefiner {
         do {
             let response = try await transport.sendAPDU(CommandAPDU.selectPassportApplication())
             passportSelectSucceeded = response.isSuccess
-        } catch {}
+        } catch where !isSessionTerminating(error) {}
 
         do {
             _ = try await Type4Reader(transport: transport).readCapabilityContainer()
             return .type4NDEF
-        } catch {}
+        } catch where !isSessionTerminating(error) {}
 
         do {
             let version = try await DESFireCommands(transport: transport).getVersion()
             return version.cardType
-        } catch {}
+        } catch where !isSessionTerminating(error) {}
 
         if passportSelectSucceeded {
             return .ePassport
@@ -217,7 +220,8 @@ public enum CardInfoRefiner {
 }
 
 public extension CardInfoRefiner {
-    /// FeliCa Lite / Lite-S constants used by ``CardInfoRefiner/refineFeliCaLite(_:transport:)``.
+    /// FeliCa Lite / Lite-S constants used by ``CardInfoRefiner/refineFeliCaLite(_:transport:)``
+    /// and the dump.
     enum FeliCaLiteConstants {
         /// System Code shared by FeliCa Lite and Lite-S (big-endian, as CoreNFC reports it).
         public static let systemCode = Data([0x88, 0xB4])
@@ -225,5 +229,13 @@ public extension CardInfoRefiner {
         public static let readOnlyServiceCode = Data([0x0B, 0x00])
         /// WCNT block, present on FeliCa Lite-S only.
         public static let writeCounterBlock: UInt16 = 0x90
+
+        /// Blocks a dump reads (FeliCa Lite-S User's Manual 1.4, Table 3-1): S_PAD0-13 and
+        /// REG, then ID, D_ID, SER_C, SYS_C, CKV and MC, and on Lite-S also WCNT, STATE and
+        /// CRC_CHECK. RC and CK always read as zero, and MAC / MAC_A only cover other blocks.
+        public static func dumpBlocks(for type: CardType) -> [UInt16] {
+            Array(0x00 ... 0x0E) + Array(0x82 ... 0x86) + [0x88]
+                + (type == .felicaLiteS ? [writeCounterBlock, 0x92, 0xA0] : [])
+        }
     }
 }

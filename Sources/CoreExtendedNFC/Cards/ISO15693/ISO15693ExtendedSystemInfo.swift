@@ -11,8 +11,12 @@ public enum ISO15693ExtendedSystemInfo {
     /// Command code of EXTENDED GET SYSTEM INFORMATION.
     public static let commandCode: UInt8 = 0x3B
 
-    /// Info flags (parameter request field) asking only for the VICC memory size (b3).
-    public static let memorySizeRequest: UInt8 = 0x04
+    /// Parameter request field asking for the VICC memory size (b3), with b5 (MOI) set:
+    /// the ST25DV16K / 64K data sheet requires `0xx1xxxxb` (DS10925, Tables 161 and 162).
+    public static let memorySizeRequest: UInt8 = 0x14
+
+    /// ``memorySizeRequest`` without MOI, for tags that refuse it.
+    public static let memorySizeRequestWithoutMOI: UInt8 = 0x04
 
     /// Response Info flags bits (ISO/IEC 15693-3:2019, Extended Get System Information).
     public enum InfoFlag {

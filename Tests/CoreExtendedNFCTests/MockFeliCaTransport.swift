@@ -65,7 +65,9 @@ final class MockFeliCaServiceTransport: FeliCaTagTransporting, @unchecked Sendab
     func writeWithoutEncryption(serviceCode _: Data, blockList _: [Data], blockData _: [Data]) async throws {}
 
     func requestService(nodeCodeList: [Data]) async throws -> [Data] {
-        nodeCodeList.map { serviceVersions[$0] ?? Data([0xFF, 0xFF]) }
+        // FeliCa Lite and Lite-S stay silent (Lite-S User's Manual 1.4, Table 2-3).
+        guard systemCode != CardInfoRefiner.FeliCaLiteConstants.systemCode else { throw NFCError.tagConnectionLost }
+        return nodeCodeList.map { serviceVersions[$0] ?? Data([0xFF, 0xFF]) }
     }
 
     private func parseBlockNumber(_ element: Data) throws -> Int {

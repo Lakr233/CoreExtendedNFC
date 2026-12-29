@@ -8,7 +8,7 @@ import Foundation
 /// - Service code layout: little-endian 2 bytes
 public enum JapanICConstants {
     /// CJRC system code. Must be registered in the app's Info.plist
-    /// under `com.apple.developer.nfc.readersession.felicasystemcodes`.
+    /// under `com.apple.developer.nfc.readersession.felica.systemcodes`.
     public static let systemCode = Data([0x00, 0x03])
 
     // MARK: - Service Codes (little-endian)

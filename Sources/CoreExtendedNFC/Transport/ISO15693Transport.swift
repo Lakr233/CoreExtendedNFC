@@ -27,6 +27,8 @@ open class ISO15693Transport: ISO15693TagTransporting, @unchecked Sendable {
         self.terminationMonitor = terminationMonitor
     }
 
+    /// Send a raw command. A response with the error flag set throws
+    /// ``NFCError/iso15693Error(code:)``.
     open func send(_ data: Data) async throws -> Data {
         guard let commandByte = data.first else {
             throw NFCError.unsupportedOperation("ISO 15693 raw send requires at least one byte (command code)")
@@ -43,8 +45,8 @@ open class ISO15693Transport: ISO15693TagTransporting, @unchecked Sendable {
                     data: parameters
                 ) { result in
                     switch result {
-                    case let .success((_, responseData)):
-                        continuation.resume(returning: responseData ?? Data())
+                    case let .success((flags, responseData)):
+                        continuation.resume(with: Result { try Self.responseData(flags: flags, data: responseData ?? Data()) })
                     case let .failure(error):
                         continuation.resume(throwing: error)
                     }
@@ -139,7 +141,7 @@ open class ISO15693Transport: ISO15693TagTransporting, @unchecked Sendable {
     /// throws ``NFCError/iso15693Error(code:)``.
     open func extendedGetSystemInfo(infoFlags: UInt8) async throws -> Data {
         NFCLog.debug("→ EXT_GET_SYSTEM_INFO flags=\(String(format: "%02X", infoFlags))", source: "ISO15693")
-        let (responseFlags, response): (NFCISO15693ResponseFlag, Data) = try await withNFCErrorMapping(terminationMonitor) {
+        let response: Data = try await withNFCErrorMapping(terminationMonitor) {
             try await withCheckedThrowingContinuation { continuation in
                 tag.sendRequest(
                     requestFlags: Int(NFCISO15693RequestFlag.highDataRate.rawValue),
@@ -148,15 +150,12 @@ open class ISO15693Transport: ISO15693TagTransporting, @unchecked Sendable {
                 ) { result in
                     switch result {
                     case let .success((flags, responseData)):
-                        continuation.resume(returning: (flags, responseData ?? Data()))
+                        continuation.resume(with: Result { try Self.responseData(flags: flags, data: responseData ?? Data()) })
                     case let .failure(error):
                         continuation.resume(throwing: error)
                     }
                 }
             }
-        }
-        if responseFlags.contains(.error) {
-            throw NFCError.iso15693Error(code: response.first ?? 0)
         }
         NFCLog.debug("← EXT_SYSTEM_INFO \(NFCLog.payload(response))", source: "ISO15693")
         return response
@@ -262,6 +261,15 @@ open class ISO15693Transport: ISO15693TagTransporting, @unchecked Sendable {
                 }
             }
         }
+    }
+
+    /// `data`, or ``NFCError/iso15693Error(code:)`` when the error flag is set: the
+    /// response then holds an error code instead of data (ISO/IEC 15693-3 §7.4).
+    open class func responseData(flags: NFCISO15693ResponseFlag, data: Data) throws -> Data {
+        guard !flags.contains(.error) else {
+            throw NFCError.iso15693Error(code: data.first ?? 0)
+        }
+        return data
     }
 
     /// Build ``ISO15693SystemInfo`` from CoreNFC's `NFCISO15693SystemInfo` fields.

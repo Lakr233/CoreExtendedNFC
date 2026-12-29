@@ -4,6 +4,10 @@ import Foundation
 public struct DESFireVersionInfo: Sendable {
     /// Hardware type of NTAG parts such as NTAG 424 DNA (NT4H2421Gx Table 54).
     public static let ntagHardwareType: UInt8 = 0x04
+    /// Hardware type of MIFARE Plus EV1 and EV2 (proxmark3 `getCardType`).
+    public static let mifarePlusHardwareType: UInt8 = 0x02
+    /// Hardware type of DESFire Light (proxmark3 `getCardType`).
+    public static let desfireLightHardwareType: UInt8 = 0x08
 
     public let hardwareVendorID: UInt8
     public let hardwareType: UInt8
@@ -64,12 +68,19 @@ public struct DESFireVersionInfo: Sendable {
     /// DESFire/EMV combo chip (hardware type 0x81) = 0x42 → EV2,
     /// EV3 (MF3DHx3) = 0x33, EV3 on hardware type 0x81 = 0x43.
     ///
+    /// Hardware type 0x02 is MIFARE Plus, whose EV2 also has major 0x22; storage size
+    /// 0x18 is 4 KB. The security level is not reported; SL3 is assumed, as for the
+    /// tags CoreNFC reports as MIFARE Plus.
+    ///
     /// Other parts that answer GET_VERSION — DESFire Light (type 0x08, major
     /// 0x30), DUOX (major 0xA0), NTAG 424 DNA — fall back to the generic
     /// `.mifareDesfire`; inspect `hardwareType` / `hardwareMajorVersion` to
     /// tell them apart.
     public var cardType: CardType {
-        switch hardwareMajorVersion {
+        if hardwareType == Self.mifarePlusHardwareType {
+            return hardwareStorageSize == 0x18 ? .mifarePlusSL3_4K : .mifarePlusSL3_2K
+        }
+        return switch hardwareMajorVersion {
         case 0x00: .mifareDesfire
         case 0x01: .mifareDesfireEV1
         case 0x12, 0x22, 0x42: .mifareDesfireEV2

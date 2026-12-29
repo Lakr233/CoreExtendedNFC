@@ -30,6 +30,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `MemoryDump.localizedTechnicalSummaryLines` gives the same summary as lines for display: the size ("16 pages, 64 bytes"), then the NDEF records ("1 NDEF record").
 - `NDEFRecord.displayValue` for a Smart Poster reads "Title (URI)" instead of "Title · URI". Without a title it is the URI alone, not "Untitled · URI".
 - **Example app:** no UI text is joined with " · " or " • " any more. The dump list shows the date and the summary on separate lines, the passport list the document number and the date, and transit transactions the entry, exit and bus on separate lines. The log list reads "time [level] source".
+- `CardInfoRefiner.detectByProbing(transport:)` is now `async throws`; direct callers need `try`.
+
+### Fixed
+
+- **FeliCa:** FeliCa Lite and Lite-S can be dumped. They answer only Polling, Read and Write Without Encryption (FeliCa Lite-S User's Manual 1.4, Table 2-3), so the Request Service the dump began with was never answered. They are now read block by block: the user blocks and REG, ID, D_ID, SER_C, SYS_C, CKV and MC, and on Lite-S WCNT, STATE and CRC_CHECK, plus the NDEF message. Blocks that need authentication are left out and the dump is marked `authenticationRequired` and `partiallyReadable`. A tag with the NDEF system code `12FC` that does not answer Request Service is dumped as its NDEF area.
+- **Card identification:** cancelling the scan or losing the card while an ISO 7816 card is probed throws, as for the other families. The coarse type was returned instead, so the **example app** and App Clip showed a cancelled scan as a card, and the app saved it.
+- **Type 2:** the dump of a tag that is not identified (NTAG203, NTAG I2C, Ultralight AES, NTAG 223 / 224 DNA) goes on to the end of the data area its CC declares, so it holds the NDEF message `readNDEF` finds, and is marked `partiallyReadable` with a `Memory Size` fact. It stopped after 16 pages and was reported as complete. The original 16-page Ultralight still is.
+- **ISO 15693:** a block the tag refuses, such as a read-protected one on ST25TV and ST25DV (error `15h`), no longer throws the whole dump away: it is left out, a `Blocks Read` fact is added and the dump is marked `partiallyReadable`. Losing the tag above block 255 now throws instead of ending in a partial dump.
+- **ISO 15693:** EXTENDED GET SYSTEM INFORMATION is sent with the MOI bit set (`14h`), as the ST25DV16K / 64K data sheet requires (DS10925, Tables 161 and 162), and repeated with the previous `04h` when the tag refuses. Not yet confirmed on a tag.
+- **ISO 15693:** `ISO15693Transport.send(_:)` throws `iso15693Error(code:)` when the answer has the error flag set, instead of returning the error code as data.
+- **DESFire:** a file that fails with an error other than "access denied" is counted as skipped instead of ending the dump. DESFire Light, which has no GetApplicationIDs, is dumped as a Type 4 tag like NTAG 424 DNA.
+- **DESFire:** `DESFireVersionInfo.cardType` reports hardware type `02h` as MIFARE Plus (SL3); MIFARE Plus EV2 was named DESFire EV2.
+- **Example app:** Transit Balance shows the raw HKD, CNY and NZD balance in the unit the card stores, "12340 × 0.01 HKD" instead of "12340 HKD".
 
 ## [2.1.0] - 2026-10-17
 

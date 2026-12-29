@@ -9,8 +9,8 @@ import Foundation
 ///   skipped and counted instead of aborting the whole dump.
 /// - Record files with zero records (91 BE on READ_RECORDS) are dumped as
 ///   empty files.
-/// - Transaction MAC files (type 0x05) and files whose settings cannot be
-///   parsed are counted but not read.
+/// - Transaction MAC files (type 0x05) are counted but not read, and so are files
+///   that fail with any other error; only losing the card or the session ends the dump.
 /// - Task cancellation is honoured between applications and files.
 ///
 /// Subclasses must preserve thread safety: any added mutable state must be
@@ -59,8 +59,8 @@ open class DESFireDump: @unchecked Sendable {
                 } catch let error as NFCError where Self.isAccessDenied(error) {
                     lockedFiles += 1
                     continue
-                } catch NFCError.invalidResponse {
-                    // Unknown or malformed file type: keep dumping the rest.
+                } catch where !isSessionTerminating(error) {
+                    // Unknown file type, malformed settings or a file error: keep dumping the rest.
                     skippedFiles += 1
                     continue
                 }
@@ -79,6 +79,8 @@ open class DESFireDump: @unchecked Sendable {
                     )
                 } catch let error as NFCError where Self.isAccessDenied(error) {
                     lockedFiles += 1
+                } catch where !isSessionTerminating(error) {
+                    skippedFiles += 1
                 }
             }
         }

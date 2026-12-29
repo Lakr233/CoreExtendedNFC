@@ -74,7 +74,7 @@ public extension CoreExtendedNFC {
     ///
     /// Supports Suica, PASMO, ICOCA, Kitaca, TOICA, manaca, SUGOCA, nimoca, Hayakaken.
     /// The consumer app must register system code `0x0003` in Info.plist
-    /// under `com.apple.developer.nfc.readersession.felicasystemcodes`.
+    /// under `com.apple.developer.nfc.readersession.felica.systemcodes`.
     static func readJapanICBalance(
         transport: any FeliCaTagTransporting
     ) async throws -> TransitBalance {

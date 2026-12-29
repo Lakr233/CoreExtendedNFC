@@ -137,7 +137,7 @@ struct TopLevelIntegrationTests {
     @Test
     func `Top-level FeliCa dump captures additional plain service snapshots`() async throws {
         let idm = Data([0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28])
-        let systemCode = Data([0x88, 0xB4])
+        let systemCode = Data([0x00, 0x03])
         let extraServiceCode = Data([0x8B, 0x00])
         let transport = MockFeliCaTransport(
             identifier: idm,
@@ -155,7 +155,7 @@ struct TopLevelIntegrationTests {
             ]
         )
 
-        let info = CardInfo(type: .felicaLite, uid: idm, systemCode: systemCode, idm: idm)
+        let info = CardInfo(type: .felicaStandard, uid: idm, systemCode: systemCode, idm: idm)
         let dump = try await CoreExtendedNFC.dumpCard(info: info, transport: transport)
 
         #expect(dump.ndefMessage == nil)
@@ -260,6 +260,22 @@ struct TopLevelIntegrationTests {
 
         #expect(refined.type == .mifareDesfireEV2)
         #expect(transport.sentAPDUs.count == 6)
+    }
+
+    /// The user cancels or lifts the phone while the card is probed: eMRTD SELECT, NDEF
+    /// SELECT (mapping 2.0, then 1.0), GetVersion.
+    @Test(arguments: 0 ... 3, [NFCError.userCanceled, .tagConnectionLost, .sessionInvalidated("ended")])
+    func `ISO 7816 refiner does not turn an ended session into a result`(probe: Int, loss: NFCError) async {
+        let transport = MockTransport()
+        transport.apduResponses = Array(repeating: ResponseAPDU(data: Data(), sw1: 0x6A, sw2: 0x82), count: probe)
+        transport.apduFailures = [probe: loss]
+        let info = CardInfo(type: .smartMX, uid: transport.identifier)
+
+        // before: returned the coarse type, which the app saved as a scan
+        await #expect(throws: loss) {
+            _ = try await CoreExtendedNFC.refineCardInfo(info, transport: transport)
+        }
+        #expect(transport.sentAPDUs.count == probe + 1)
     }
 
     @Test
@@ -459,7 +475,9 @@ final class MockFeliCaTransport: FeliCaTagTransporting, @unchecked Sendable {
     func writeWithoutEncryption(serviceCode _: Data, blockList _: [Data], blockData _: [Data]) async throws {}
 
     func requestService(nodeCodeList: [Data]) async throws -> [Data] {
-        nodeCodeList.map { code in
+        // FeliCa Lite and Lite-S stay silent (Lite-S User's Manual 1.4, Table 2-3).
+        guard systemCode != CardInfoRefiner.FeliCaLiteConstants.systemCode else { throw NFCError.tagConnectionLost }
+        return nodeCodeList.map { code in
             if let version = serviceVersions[code] {
                 return version
             }
