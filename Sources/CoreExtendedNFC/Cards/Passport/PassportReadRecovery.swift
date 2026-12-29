@@ -22,7 +22,7 @@ struct PassportReadRecovery {
     let startedAt: TimeInterval
     let onProgress: (@Sendable (String) -> Void)?
     private(set) var remaining = maxPerPassport
-    private var hasJustFailed = false
+    private(set) var hasJustFailed = false
     /// Why the chip can no longer be reached: the tag or the reader session was lost, the chip
     /// itself refused nothing. `nil` again once the tag is connected.
     private(set) var loss: (any Error)?
