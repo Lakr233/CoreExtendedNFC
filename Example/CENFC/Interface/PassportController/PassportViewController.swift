@@ -375,7 +375,7 @@ class PassportViewController: UIViewController, PrivacySensitiveScreen {
     private func pushMRZInput() {
         let inputVC = PassportMRZInputViewController()
         inputVC.onPassportRead = { [weak self] record in
-            let stored = PassportStore.shared.add(record)
+            let stored = PassportStore.shared.addRead(record)
             self?.reloadSnapshot()
             return stored
         }

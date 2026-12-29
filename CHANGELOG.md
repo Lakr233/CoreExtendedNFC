@@ -77,7 +77,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - The log says at the info and error levels how each file was read and where it stopped, with the CoreNFC error code.
 - **Passport:** chips that refuse READ BINARY with 160 bytes are asked for 96 and 64 bytes, chips that refuse `B1` for files over 32 KB for the rest with one long `B0`, and bytes sent after the end of a file are ignored. Each of these cost the whole data group before.
 - **Passport:** the face image starts at the first complete JPEG, JP2 or JPEG 2000 codestream signature; a header that contained `0000000C` or `FFD8` gave a wrong start. DG2 with ISO/IEC 39794-5 data, with a first face without an image or with a TLV level that does not parse gives its image too.
-- **Example app:** when the photo of a passport could not be read, an alert says so after the rest is saved and offers to read again, and the detail page shows it. A photo that was read but cannot be shown is no longer missing from the page without a word.
+- **Example app:** when the photo of a passport could not be read, an alert says so after the rest is saved and offers to read again, and the detail page shows it. A later read that holds all of the same files and more takes the place of the incomplete record. A photo that was read but cannot be shown is no longer missing from the page without a word.
 
 ## [2.1.0] - 2026-10-17
 
