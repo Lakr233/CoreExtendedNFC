@@ -145,24 +145,29 @@ open class ISO15693Reader: @unchecked Sendable {
     /// describe more than 256 blocks. When it reports 256 blocks or no memory size,
     /// EXTENDED GET SYSTEM INFORMATION (ISO/IEC 15693-3:2019, 3Bh) is asked for the
     /// memory size and its 2-byte block count is used when it is consistent (see
-    /// ``ISO15693ExtendedSystemInfo/merge(standard:extended:)``). A tag that rejects
-    /// 3Bh, stays silent or answers with a malformed response keeps the 2Bh result.
+    /// ``ISO15693ExtendedSystemInfo/merge(standard:extended:)``). It is asked with the MOI
+    /// bit set, as ST requires, and once more without it when the tag refuses. A tag that
+    /// rejects 3Bh, stays silent or answers with a malformed response keeps the 2Bh result.
     ///
     /// - Throws: Errors from GET SYSTEM INFORMATION, and session loss or
     ///   cancellation during the extended query.
     open func getSystemInfo() async throws -> ISO15693SystemInfo {
         let standard = try await transport.getSystemInfo()
         guard ISO15693ExtendedSystemInfo.needsExtendedQuery(standard) else { return standard }
-        let payload: Data
-        do {
-            payload = try await transport.extendedGetSystemInfo(
-                infoFlags: ISO15693ExtendedSystemInfo.memorySizeRequest
-            )
-        } catch where !isSessionTerminating(error) || isMissingTagResponse(error) {
-            return standard
+        for infoFlags in [
+            ISO15693ExtendedSystemInfo.memorySizeRequest,
+            ISO15693ExtendedSystemInfo.memorySizeRequestWithoutMOI,
+        ] {
+            let payload: Data
+            do {
+                payload = try await transport.extendedGetSystemInfo(infoFlags: infoFlags)
+            } catch where !isSessionTerminating(error) || isMissingTagResponse(error) {
+                continue
+            }
+            guard let extended = try? ISO15693ExtendedSystemInfo.parse(payload) else { return standard }
+            return ISO15693ExtendedSystemInfo.merge(standard: standard, extended: extended)
         }
-        guard let extended = try? ISO15693ExtendedSystemInfo.parse(payload) else { return standard }
-        return ISO15693ExtendedSystemInfo.merge(standard: standard, extended: extended)
+        return standard
     }
 
     /// Read one block, using EXTENDED READ SINGLE BLOCK for blocks from 256 on.

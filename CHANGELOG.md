@@ -38,6 +38,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Card identification:** cancelling the scan or losing the card while an ISO 7816 card is probed throws, as for the other families. The coarse type was returned instead, so the **example app** and App Clip showed a cancelled scan as a card, and the app saved it.
 - **Type 2:** the dump of a tag that is not identified (NTAG203, NTAG I2C, Ultralight AES, NTAG 223 / 224 DNA) goes on to the end of the data area its CC declares, so it holds the NDEF message `readNDEF` finds, and is marked `partiallyReadable` with a `Memory Size` fact. It stopped after 16 pages and was reported as complete. The original 16-page Ultralight still is.
 - **ISO 15693:** a block the tag refuses, such as a read-protected one on ST25TV and ST25DV (error `15h`), no longer throws the whole dump away: it is left out, a `Blocks Read` fact is added and the dump is marked `partiallyReadable`. Losing the tag above block 255 now throws instead of ending in a partial dump.
+- **ISO 15693:** EXTENDED GET SYSTEM INFORMATION is sent with the MOI bit set (`14h`), as the ST25DV16K / 64K data sheet requires (DS10925, Tables 161 and 162), and repeated with the previous `04h` when the tag refuses. Not yet confirmed on a tag.
 - **ISO 15693:** `ISO15693Transport.send(_:)` throws `iso15693Error(code:)` when the answer has the error flag set, instead of returning the error code as data.
 
 ## [2.1.0] - 2026-10-17

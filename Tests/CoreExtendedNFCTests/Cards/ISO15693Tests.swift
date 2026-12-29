@@ -511,9 +511,53 @@ struct ISO15693Tests {
 
         let dump = try await ISO15693Reader(transport: transport).readAllBlocks()
 
-        #expect(transport.extendedSystemInfoRequests == [ISO15693ExtendedSystemInfo.memorySizeRequest])
+        #expect(transport.extendedSystemInfoRequests == [0x14, 0x04])
         #expect(dump.blocks.count == 256)
         #expect(dump.capabilities == [.readable])
+    }
+
+    // ST25DV16K / 64K (DS10925 Rev 12): 2Bh leaves out the memory size (Table 158) and
+    // the 3Bh parameter byte must be 0xx1xxxxb, b5 = MOI (Tables 161 and 162).
+    @Test
+    func `ST25DV64K is sized with the MOI bit set in the 3Bh request`() async throws {
+        let transport = MemoryISO15693Transport(blockCount: 2048, supportsExtended: true)
+        transport.reportedBlockCount = -1
+        transport.extendedSystemInfo = Self.extended2048Payload
+        transport.acceptsExtendedInfoFlags = { $0 & 0x90 == 0x10 }
+
+        let dump = try await ISO15693Reader(transport: transport).readAllBlocks() // before: unsupportedOperation
+
+        #expect(transport.extendedSystemInfoRequests == [0x14])
+        #expect(dump.blocks.count == 2048)
+        #expect(dump.capabilities == [.readable])
+    }
+
+    // No other vendor's data sheet found spells the parameter byte out, so a tag that
+    // refuses MOI is asked again without it.
+    @Test(arguments: [NFCError.iso15693Error(code: 0x03), .tagConnectionLost])
+    func `Tag refusing the MOI bit is asked again without it`(refusal: NFCError) async throws {
+        let transport = MemoryISO15693Transport(blockCount: 2048, supportsExtended: true)
+        transport.reportedBlockCount = 256
+        transport.extendedSystemInfo = Self.extended2048Payload
+        transport.extendedInfoRefusal = refusal
+        transport.acceptsExtendedInfoFlags = { $0 == 0x04 }
+
+        let systemInfo = try await ISO15693Reader(transport: transport).getSystemInfo()
+
+        #expect(transport.extendedSystemInfoRequests == [0x14, 0x04])
+        #expect(systemInfo.blockCount == 2048)
+    }
+
+    @Test
+    func `Session loss during the 3Bh query is not a refusal`() async {
+        let transport = MemoryISO15693Transport(blockCount: 256, supportsExtended: true)
+        transport.extendedInfoRefusal = .userCanceled
+        transport.acceptsExtendedInfoFlags = { _ in false }
+
+        await #expect(throws: NFCError.userCanceled) {
+            _ = try await ISO15693Reader(transport: transport).getSystemInfo()
+        }
+        #expect(transport.extendedSystemInfoRequests.count == 1)
     }
 
     @Test
@@ -671,6 +715,9 @@ private final class MemoryISO15693Transport: ISO15693TagTransporting, @unchecked
     /// `nil` answers with ISO 15693 error 01h (command not supported).
     var extendedSystemInfo: Data?
     var extendedSystemInfoRequests: [UInt8] = []
+    /// 3Bh parameter bytes the tag accepts; others get `extendedInfoRefusal`.
+    var acceptsExtendedInfoFlags: (UInt8) -> Bool = { _ in true }
+    var extendedInfoRefusal = NFCError.iso15693Error(code: 0x03)
     /// Blocks answered with error 15h (read-protected).
     var protectedBlocks: Set<Int> = []
     /// Reading this block fails as if the tag had left the field.
@@ -689,6 +736,7 @@ private final class MemoryISO15693Transport: ISO15693TagTransporting, @unchecked
 
     func extendedGetSystemInfo(infoFlags: UInt8) async throws -> Data {
         extendedSystemInfoRequests.append(infoFlags)
+        guard acceptsExtendedInfoFlags(infoFlags) else { throw extendedInfoRefusal }
         guard let extendedSystemInfo else { throw NFCError.iso15693Error(code: 0x01) }
         return extendedSystemInfo
     }
