@@ -284,13 +284,11 @@ class NDEFURIEditorViewController: NDEFEditorViewController {
            case let .uri(fullURI) = record.parsedPayload
         {
             let matchedIndex = Self.longestPrefixIndex(for: fullURI)
-            selectedPrefixIndex = matchedIndex
-            let prefix = Self.uriPrefixes[matchedIndex]
-            if prefix.code == 0x00 {
-                uriField.text = fullURI
-            } else {
-                uriField.text = String(fullURI.dropFirst(prefix.prefix.count))
-            }
+            let suffix = String(fullURI.dropFirst(Self.uriPrefixes[matchedIndex].prefix.count))
+            // A stored "https://https://…" is shown whole, so the fields still describe it.
+            let showsWhole = Self.hasScheme(suffix)
+            selectedPrefixIndex = showsWhole ? 0 : matchedIndex
+            uriField.text = showsWhole ? fullURI : suffix
             updatePrefixButton(prefixButton)
         }
 
@@ -314,6 +312,24 @@ class NDEFURIEditorViewController: NDEFEditorViewController {
         uriPrefixes.indices
             .filter { uriPrefixes[$0].code != 0x00 && uri.hasPrefix(uriPrefixes[$0].prefix) }
             .max { uriPrefixes[$0].prefix.count < uriPrefixes[$1].prefix.count } ?? 0
+    }
+
+    /// The URI for `text` typed next to `prefix`. A pasted address that already has its
+    /// scheme (`https://…`, `tel:…`) is used alone.
+    static func fullURI(prefix: String, text: String) -> String {
+        hasScheme(text) ? text : prefix + text
+    }
+
+    /// Whether `text` starts with a URI scheme: one from the NFC Forum prefix table, any
+    /// `scheme://`, or `scheme:` when it cannot be read as a host with a port
+    /// (`localhost:8080`, `example.com:443/x`) or as `user:password@host`.
+    static func hasScheme(_ text: String) -> Bool {
+        let lowercased = text.lowercased()
+        if NDEFRecord.uriPrefixMap.contains(where: { !$0.isEmpty && lowercased.hasPrefix($0) }) { return true }
+        guard let match = text.wholeMatch(of: /([A-Za-z][A-Za-z0-9+\-.]+):(.+)/) else { return false }
+        let (scheme, rest) = (match.1, match.2)
+        if rest.hasPrefix("//") { return true }
+        return !scheme.contains(".") && !rest.contains("@") && rest.prefixMatch(of: /[0-9]{1,5}(?:[\/?#]|$)/) == nil
     }
 
     private static func menuTitle(for entry: (code: UInt8, prefix: String)) -> String {
@@ -342,15 +358,12 @@ class NDEFURIEditorViewController: NDEFEditorViewController {
     override func buildNDEFRecord() -> NDEFRecord? {
         let suffix = uriField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !suffix.isEmpty else { return nil }
-        let prefix = Self.uriPrefixes[selectedPrefixIndex]
-        let fullURI = prefix.code == 0x00 ? suffix : prefix.prefix + suffix
-        return .uri(fullURI)
+        return .uri(Self.fullURI(prefix: Self.uriPrefixes[selectedPrefixIndex].prefix, text: suffix))
     }
 
     override func recordName() -> String {
         let suffix = uriField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let prefix = Self.uriPrefixes[selectedPrefixIndex]
-        let fullURI = prefix.code == 0x00 ? suffix : prefix.prefix + suffix
+        let fullURI = Self.fullURI(prefix: Self.uriPrefixes[selectedPrefixIndex].prefix, text: suffix)
         return String(fullURI.prefix(60)).isEmpty ? String(localized: "URI") : String(fullURI.prefix(60))
     }
 }

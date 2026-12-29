@@ -13,7 +13,7 @@ public extension CoreExtendedNFC {
         switch info.type.family {
         case .mifareUltralight, .ntag:
             let commands = UltralightCommands(transport: transport)
-            let map = UltralightMemoryMap.forType(info.type)
+            let map = try await UltralightMemoryMap.forTag(info, commands: commands)
             let dumper = UltralightDump(commands: commands)
             let dump = try await dumper.dumpAll(cardInfo: info, map: map)
             guard info.type == .mifareUltralight else { return dump }

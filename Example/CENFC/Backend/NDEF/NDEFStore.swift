@@ -58,6 +58,20 @@ class NDEFStore: @MainActor ObjectListDataSource {
         return true
     }
 
+    /// Adds the records of one scanned message so that they are listed in message order,
+    /// the first on top. Records whose message data is already listed are skipped.
+    /// - Returns: How many were added.
+    func addNew(_ scanned: [NDEFDataRecord]) -> Int {
+        var new: [NDEFDataRecord] = []
+        for candidate in scanned where !(records + new).contains(where: { $0.messageData == candidate.messageData }) {
+            new.append(candidate)
+        }
+        for record in new.reversed() {
+            add(record)
+        }
+        return new.count
+    }
+
     func update(_ record: NDEFDataRecord) {
         guard let index = records.firstIndex(where: { $0.id == record.id }) else { return }
         records[index] = record

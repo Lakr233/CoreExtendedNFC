@@ -90,33 +90,6 @@ struct NDEFTests {
     }
 
     @Test
-    func `Format Type 2 writes CC page and clears user data`() async throws {
-        let transport = MockTransport()
-        // 12 user page writes (pages 4–15) + 1 CC write (page 3) = 13
-        transport.responses = Array(repeating: Data([0x0A]), count: 13)
-        let memory = UltralightMemoryMap.forType(.mifareUltralight)
-
-        try await CoreExtendedNFC.formatNDEF(
-            info: CardInfo(type: .mifareUltralight, uid: Data([0x01, 0x02, 0x03, 0x04])),
-            transport: transport
-        )
-
-        #expect(transport.sentCommands.count == 13)
-
-        // User pages are written first (pages 4–15), all via WRITE command (0xA2)
-        let expectedArea = try NDEFTagMapping.buildType2Area(message: Data(), capacity: 48)
-        for i in 0 ..< 12 {
-            let page = memory.userDataStart + UInt8(i)
-            #expect(transport.sentCommands[i].prefix(2) == Data([0xA2, page]))
-            let expected = Data(expectedArea[i * 4 ..< i * 4 + 4])
-            #expect(Data(transport.sentCommands[i].dropFirst(2)) == expected)
-        }
-
-        // CC is written last to page 3 — avoids half-formatted state on failure
-        #expect(transport.sentCommands[12] == Data([0xA2, 0x03, 0xE1, 0x10, 0x06, 0x00]))
-    }
-
-    @Test
     func `Type 2 CC uses the NXP data area sizes`() {
         // NTAG213/215/216 and NTAG210/212 datasheets §8.5.6; Ultralight / Ultralight C use
         // their whole user area (48 and 144 bytes).
@@ -170,7 +143,7 @@ struct NDEFTests {
     func `Writing an empty NDEF message erases the tag to 03 00 FE`() async throws {
         let transport = MockTransport()
         transport.responses = [Data([0xE1, 0x10, 0x06, 0x00]) + Data(count: 12)]
-            + Array(repeating: Data([0x0A]), count: 12)
+            + [Data([0x0A])]
 
         try await CoreExtendedNFC.writeNDEF( // before: threw unsupportedOperation
             NDEFMessage(records: []),
@@ -178,9 +151,7 @@ struct NDEFTests {
             transport: transport
         )
 
-        #expect(transport.sentCommands.count == 13)
-        #expect(transport.sentCommands[1] == Data([0xA2, 0x04, 0x03, 0x00, 0xFE, 0x00]))
-        #expect(transport.sentCommands[2] == Data([0xA2, 0x05, 0x00, 0x00, 0x00, 0x00]))
+        #expect(transport.sentCommands == [Data([0x30, 0x03]), Data([0xA2, 0x04, 0x03, 0x00, 0xFE, 0x00])])
     }
 
     @Test
@@ -240,13 +211,11 @@ struct NDEFTests {
             transport: transport
         )
 
-        #expect(transport.writtenBlocks.count == 5)
-        // Block 0 is CC
-        #expect(transport.writtenBlocks[0].data.prefix(2) == Data([0xE1, 0x40]))
-        // Block 1 starts with empty NDEF TLV (03 00 FE)
-        #expect(transport.writtenBlocks[1].data[0] == 0x03)
-        #expect(transport.writtenBlocks[1].data[1] == 0x00)
-        #expect(transport.writtenBlocks[1].data[2] == 0xFE)
+        // The empty NDEF TLV first, then the CC, then the rest of the memory.
+        #expect(transport.writtenBlocks.map(\.number) == [1, 0, 2, 3, 4])
+        #expect(transport.writtenBlocks.dropFirst(2).allSatisfy { $0.data == Data(count: 4) })
+        #expect(transport.writtenBlocks[0].data == Data([0x03, 0x00, 0xFE, 0x00]))
+        #expect(transport.writtenBlocks[1].data == Data([0xE1, 0x40, 0x02, 0x00]))
     }
 
     @Test
@@ -264,7 +233,7 @@ struct NDEFTests {
     func `Unified Type 2 NDEF write lays out TLV pages`() async throws {
         let transport = MockTransport()
         transport.responses = [Data([0xE1, 0x10, 0x06, 0x00]) + Data(count: 12)]
-            + Array(repeating: Data([0x0A]), count: 13)
+            + Array(repeating: Data([0x0A]), count: 4)
 
         let message = NDEFMessage.text("Hi")
         try await CoreExtendedNFC.writeNDEF(
@@ -273,8 +242,9 @@ struct NDEFTests {
             transport: transport
         )
 
-        // READ page 3 (CC), page 4 with L = 0, pages 5-15, then page 4 with the real L.
-        #expect(transport.sentCommands.count == 14)
+        // READ page 3 (CC), page 4 with L = 0, pages 5-6 up to the terminator, then page 4
+        // with the real L.
+        #expect(transport.sentCommands.count == 5)
         #expect(transport.sentCommands[0] == Data([0x30, 0x03]))
 
         let expectedArea = try NDEFTagMapping.buildType2Area(message: message.data, capacity: 48)
@@ -282,8 +252,9 @@ struct NDEFTests {
         interim[interim.startIndex + 1] = 0x00
         #expect(transport.sentCommands[1] == Data([0xA2, 0x04]) + interim)
         #expect(transport.sentCommands[2] == Data([0xA2, 0x05]) + expectedArea[4 ..< 8])
-        #expect(transport.sentCommands[12] == Data([0xA2, 0x0F]) + expectedArea[44 ..< 48])
-        #expect(transport.sentCommands[13] == Data([0xA2, 0x04]) + expectedArea.prefix(4))
+        #expect(transport.sentCommands[3] == Data([0xA2, 0x06]) + expectedArea[8 ..< 12])
+        #expect(expectedArea[11] == 0xFE)
+        #expect(transport.sentCommands[4] == Data([0xA2, 0x04]) + expectedArea.prefix(4))
     }
 
     @Test
@@ -406,7 +377,7 @@ struct NDEFTests {
 
     @Test
     func `Type 5 NDEF write honours MLEN of the existing CC`() async {
-        // MLEN = 1 × 8 bytes; the 11-byte TLV does not fit even though memory is larger.
+        // MLEN = 1 × 8 bytes; the 10-byte TLV does not fit even though memory is larger.
         let transport = MockISO15693WriteTransport(
             systemInfo: ISO15693SystemInfo(
                 uid: Data([0xE0, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07]),
@@ -415,8 +386,8 @@ struct NDEFTests {
             storedBlocks: [0: Data([0xE1, 0x40, 0x01, 0x00])]
         )
 
-        // TLV 03 08 + 8-byte URI record + FE = 11 bytes; MLEN area = 8 bytes.
-        await #expect(throws: NFCError.ndefCapacityExceeded(required: 11, capacity: 8)) {
+        // TLV 03 08 + 8-byte URI record = 10 bytes; MLEN area = 8 bytes.
+        await #expect(throws: NFCError.ndefCapacityExceeded(required: 10, capacity: 8)) {
             try await CoreExtendedNFC.writeNDEF(
                 .uri("https://a.b"),
                 info: CardInfo(type: .iso15693_generic, uid: transport.identifier, icManufacturer: 0x04),
@@ -457,11 +428,11 @@ struct NDEFTests {
 
     @Test
     func `Type 2 write zeroes the 3-byte TLV length first and sets it last`() async throws {
-        // NTAG215: CC2 3Eh → 496-byte area (124 pages). A 300-byte message needs the
-        // 3-byte length form: page 4 = 03 FF 01 2C.
+        // NTAG215: CC2 3Eh → 496-byte area. A 300-byte message needs the 3-byte length
+        // form: page 4 = 03 FF 01 2C, and 305 bytes (77 pages) with the terminator.
         let transport = MockTransport()
         transport.responses = [Data([0xE1, 0x10, 0x3E, 0x00]) + Data(count: 12)]
-            + Array(repeating: Data([0x0A]), count: 125)
+            + Array(repeating: Data([0x0A]), count: 78)
         let message = NDEFMessage(records: [.mime(type: "a/b", data: Data(repeating: 0x5A, count: 291))])
         #expect(message.data.count == 300)
 
@@ -473,7 +444,7 @@ struct NDEFTests {
 
         let writes = Array(transport.sentCommands.dropFirst())
         // before: page 4 written once, first, with its final length.
-        #expect(writes.count == 125)
+        #expect(writes.count == 78)
         #expect(writes.first == Data([0xA2, 0x04, 0x03, 0x00, 0x00, 0x00]))
         #expect(writes.last == Data([0xA2, 0x04, 0x03, 0xFF, 0x01, 0x2C]))
         #expect(writes.dropFirst().dropLast().allSatisfy { $0[1] != 0x04 })
@@ -791,10 +762,9 @@ struct NDEFTests {
             transport: transport
         )
 
-        #expect(transport.writtenBlocks.count == 256)
-        #expect(transport.writtenBlocks.last?.number == 255)
+        #expect(transport.writtenBlocks.map(\.number) == [1, 0] + Array(2 ... 255))
         // NDEF area = 255 blocks × 4 bytes = 1020 bytes → MLEN 127.
-        #expect(transport.writtenBlocks[0].data == Data([0xE1, 0x40, 0x7F, 0x00]))
+        #expect(transport.writtenBlocks[1].data == Data([0xE1, 0x40, 0x7F, 0x00]))
     }
 
     @Test
@@ -859,15 +829,48 @@ struct NDEFTests {
     func `Type 5 write respects the tag's existing MLEN`() throws {
         // CC advertises MLEN = 2 (16 bytes) on a 64-block tag.
         let cc = Data([0xE1, 0x40, 0x02, 0x00])
-        #expect(throws: NFCError.self) {
+        #expect(throws: NFCError.ndefCapacityExceeded(required: 17, capacity: 16)) {
             _ = try NDEFTagMapping.type5NDEFWrites(
-                message: Data(repeating: 0xAA, count: 14), leadingBytes: cc, blockSize: 4, blockCount: 64
+                message: Data(repeating: 0xAA, count: 15), leadingBytes: cc, blockSize: 4, blockCount: 64
             )
         }
         let writes = try NDEFTagMapping.type5NDEFWrites(
             message: Data(repeating: 0xAA, count: 13), leadingBytes: cc, blockSize: 4, blockCount: 64
         )
         #expect(writes.last?.block == 4)
+        #expect(writes.last?.data == Data([0xAA, 0xAA, 0xAA, 0xFE]))
+    }
+
+    @Test
+    func `Type 5 message that fills the MLEN area exactly is written without a terminator`() async throws {
+        // ICODE SLIX2: 80 blocks, CC E1 40 27 01 → 312-byte area; TLV 03 FF 01 34 + 308 bytes.
+        let message = NDEFMessage(records: [.mime(type: "a/b", data: Data(repeating: 0x5A, count: 299))])
+        #expect(message.data.count == 308)
+        let transport = MockISO15693WriteTransport(
+            systemInfo: Self.type5SystemInfo(blockSize: 4, blockCount: 80),
+            storedBlocks: [0: Data([0xE1, 0x40, 0x27, 0x01]), 79: Data([0x11, 0x22, 0x33, 0x44])]
+        )
+        let info = CardInfo(type: .iso15693_ICODE_SLIX, uid: transport.identifier, icManufacturer: 0x04)
+        // before: ndefCapacityExceeded(required: 313, capacity: 312)
+        try await CoreExtendedNFC.writeNDEF(message, info: info, transport: transport)
+        #expect(transport.storedBlocks[78] == Data(message.data.suffix(4)))
+        #expect(transport.storedBlocks[79] == Data([0x11, 0x22, 0x33, 0x44]))
+        #expect(try await CoreExtendedNFC.readNDEF(info: info, transport: transport) == message)
+
+        // The same rule applies when the CC and the message are built together.
+        let blocks = try NDEFTagMapping.buildType5Blocks(message: message.data, blockSize: 4, blockCount: 80)
+        #expect(blocks[78] == Data(message.data.suffix(4)))
+
+        // The area goes on after the last block that can be addressed: the terminator stays.
+        #expect(throws: NFCError.ndefCapacityExceeded(required: 313, capacity: 312)) {
+            _ = try NDEFTagMapping.type5NDEFWrites(
+                message: message.data,
+                leadingBytes: Data([0xE1, 0x40, 0x40, 0x00]),
+                blockSize: 4,
+                blockCount: 512,
+                addressableBlockCount: 79
+            )
+        }
     }
 
     // MARK: - T5T extended addressing (blocks above 255)
@@ -890,19 +893,20 @@ struct NDEFTests {
 
         // Probed with a read of the last block before anything was written.
         #expect(transport.extendedReadBlockNumbers == [511])
-        #expect(transport.writtenBlocks.map(\.number) == Array(0 ... 255))
+        #expect(transport.writtenBlocks.map(\.number) == [1, 0] + Array(2 ... 255))
         #expect(transport.extendedWrittenBlockNumbers == Array(256 ... 511))
         // NDEF area = 511 blocks × 4 bytes = 2044 bytes → MLEN 255, two-byte addressing magic.
-        #expect(transport.writtenBlocks[0].data == Data([0xE2, 0x40, 0xFF, 0x00]))
-        #expect(transport.writtenBlocks[1].data == Data([0x03, 0x00, 0xFE, 0x00]))
+        #expect(transport.storedBlocks[0] == Data([0xE2, 0x40, 0xFF, 0x00]))
+        #expect(transport.storedBlocks[1] == Data([0x03, 0x00, 0xFE, 0x00]))
 
         // A message past block 255 now fits and reads back.
         let message = NDEFMessage(records: [
             NDEFRecord(typeNameFormat: .mimeMedia, type: Data("text/plain".utf8), payload: Data(repeating: 0x5A, count: 1500)),
         ])
+        transport.extendedWrittenBlockNumbers = []
         try await CoreExtendedNFC.writeNDEF(message, info: info, transport: transport)
         // TLV 1520 bytes + FE terminator after the 4-byte CC → blocks 1-381.
-        #expect(Array(transport.extendedWrittenBlockNumbers.dropFirst(256)) == Array(256 ... 381))
+        #expect(transport.extendedWrittenBlockNumbers == Array(256 ... 381))
         #expect(try await CoreExtendedNFC.readNDEF(info: info, transport: transport).data == message.data)
     }
 
@@ -915,12 +919,12 @@ struct NDEFTests {
         let info = CardInfo(type: .iso15693_generic, uid: transport.identifier, icManufacturer: 0x04)
         try await CoreExtendedNFC.formatNDEF(info: info, transport: transport)
 
-        #expect(transport.writtenBlocks.count == 256)
+        #expect(transport.writtenBlocks.map(\.number) == [2, 1, 0] + Array(3 ... 255))
         #expect(transport.extendedWrittenBlockNumbers == Array(256 ... 1023))
         // 1022 data blocks × 4 bytes = 4088 bytes → MLEN 511 (01FFh) in CC bytes 6-7.
-        #expect(transport.writtenBlocks[0].data == Data([0xE2, 0x40, 0x00, 0x00]))
-        #expect(transport.writtenBlocks[1].data == Data([0x00, 0x00, 0x01, 0xFF]))
-        #expect(transport.writtenBlocks[2].data == Data([0x03, 0x00, 0xFE, 0x00]))
+        #expect(transport.storedBlocks[0] == Data([0xE2, 0x40, 0x00, 0x00]))
+        #expect(transport.storedBlocks[1] == Data([0x00, 0x00, 0x01, 0xFF]))
+        #expect(transport.storedBlocks[2] == Data([0x03, 0x00, 0xFE, 0x00]))
         try await CoreExtendedNFC.writeNDEF(.uri("https://a.b"), info: info, transport: transport)
         // The CC is kept as read: the 11-byte TLV goes in blocks 2-4, after the 8-byte CC,
         // with block 2 (the TLV length) written first as L = 0 and last with the real L.
@@ -939,9 +943,9 @@ struct NDEFTests {
             info: CardInfo(type: .iso15693_generic, uid: transport.identifier, icManufacturer: 0x04),
             transport: transport
         )
-        #expect(transport.writtenBlocks.map(\.number) == Array(0 ... 255))
+        #expect(transport.writtenBlocks.map(\.number) == [1, 0] + Array(2 ... 255))
         #expect(transport.extendedWrittenBlockNumbers.isEmpty)
-        #expect(transport.writtenBlocks[0].data == Data([0xE1, 0x40, 0x7F, 0x00]))
+        #expect(transport.storedBlocks[0] == Data([0xE1, 0x40, 0x7F, 0x00]))
     }
 
     @Test

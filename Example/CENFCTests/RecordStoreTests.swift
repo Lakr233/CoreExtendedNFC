@@ -119,6 +119,23 @@ struct RecordStoreImportTests {
     }
 
     @Test
+    func `Records of one scanned message are listed in message order`() throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let store = NDEFStore(fileURL: directory.file("ndef_records.json"))
+        func record(_ name: String) -> NDEFDataRecord {
+            NDEFDataRecord(name: name, messageData: NDEFMessage.text(name).data)
+        }
+        #expect(store.addNew([record("old")]) == 1)
+        // before: the last record of the tag ended up on top.
+        #expect(store.addNew([record("link"), record("app"), record("text")]) == 3)
+        #expect(store.records.map(\.name) == ["link", "app", "text", "old"])
+        // Records already listed, or repeated in the message, are skipped and stay where they are.
+        #expect(store.addNew([record("new 1"), record("app"), record("new 2"), record("new 1")]) == 2)
+        #expect(store.records.map(\.name) == ["new 1", "new 2", "link", "app", "text", "old"])
+    }
+
+    @Test
     func `Importing a passport file without a document number twice keeps IDs unique`() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }

@@ -4,6 +4,31 @@ import Foundation
 import Testing
 import UIKit
 
+/// Records what is sent and answers every command with `0A` and every APDU with `AA 9000`.
+private nonisolated class RecordingTransport: NFCTagTransport, @unchecked Sendable {
+    let identifier = Data([0x04, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06])
+    var sentCommands: [Data] = []
+    var sentAPDUs: [CommandAPDU] = []
+
+    func send(_ data: Data) async throws -> Data {
+        sentCommands.append(data)
+        return Data([0x0A])
+    }
+
+    func sendAPDU(_ apdu: CommandAPDU) async throws -> ResponseAPDU {
+        sentAPDUs.append(apdu)
+        return ResponseAPDU(data: Data([0xAA]), sw1: 0x90, sw2: 0x00)
+    }
+}
+
+private nonisolated final class RecordingISO7816Transport: RecordingTransport, ISO7816TagTransporting, @unchecked Sendable {
+    let initialAID = ""
+
+    func sendAPDUWithChaining(_ apdu: CommandAPDU) async throws -> ResponseAPDU {
+        try await sendAPDU(apdu)
+    }
+}
+
 struct RawCommunicationParsingTests {
     @Test
     func `Short APDU cases 1 to 4 parse per ISO 7816-4`() throws {
@@ -30,6 +55,51 @@ struct RawCommunicationParsingTests {
         // Extended Lc (00 followed by more bytes).
         #expect(RawCommunicationViewController.parseAPDU(Data([0x00, 0xA4, 0x04, 0x00, 0x00, 0x00, 0x01, 0xAA])) == nil)
         #expect(RawCommunicationViewController.parseAPDU(Data([0x00, 0xA4, 0x04])) == nil)
+    }
+
+    // MARK: - APDU mode
+
+    @Test
+    func `Cards reached over ISO 7816 use APDU mode whatever their type`() {
+        func usesAPDU(_ type: CardType, initialAID: String? = nil) -> Bool {
+            RawCommunicationViewController.usesAPDU(
+                CardInfo(type: type, uid: Data([0x04, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06]), initialSelectedAID: initialAID)
+            )
+        }
+        #expect(usesAPDU(.type4NDEF))
+        #expect(usesAPDU(.ePassport))
+        // before: raw bytes, which an ISO 7816 tag never accepts. Core NFC gives an empty AID
+        // when none of the app's AIDs was selected.
+        #expect(usesAPDU(.smartMX, initialAID: ""))
+        #expect(usesAPDU(.myNumberCard, initialAID: "D392F000260100000001"))
+        #expect(usesAPDU(.mifareDesfireEV2, initialAID: ""))
+        // A DESFire card reached as a MIFARE tag takes native commands.
+        #expect(!usesAPDU(.mifareDesfireEV2))
+        #expect(!usesAPDU(.ntag215))
+        #expect(!usesAPDU(.felicaStandard))
+    }
+
+    @Test
+    func `An ISO 7816 tag is sent an APDU even when raw bytes were entered`() async throws {
+        let bytes = Data([0x00, 0x84, 0x00, 0x00, 0x08])
+        let iso7816 = RecordingISO7816Transport()
+        let answer = try await RawCommunicationViewController.send(bytes, apdu: nil, over: iso7816)
+        #expect(answer == Data([0xAA, 0x90, 0x00]))
+        #expect(iso7816.sentAPDUs == [CommandAPDU(cla: 0x00, ins: 0x84, p1: 0x00, p2: 0x00, le: 0x08)])
+        // Bytes that are not an APDU are not sent at all.
+        #expect(try await RawCommunicationViewController.send(Data([0x30, 0x04]), apdu: nil, over: iso7816) == nil)
+        #expect(iso7816.sentAPDUs.count == 1)
+        #expect(iso7816.sentCommands.isEmpty)
+    }
+
+    @Test
+    func `Other tags get the raw bytes, or an APDU when the card needs one`() async throws {
+        let mifare = RecordingTransport()
+        #expect(try await RawCommunicationViewController.send(Data([0x30, 0x04]), apdu: nil, over: mifare) == Data([0x0A]))
+        #expect(mifare.sentCommands == [Data([0x30, 0x04])])
+        let apdu = CommandAPDU(cla: 0x00, ins: 0x84, p1: 0x00, p2: 0x00, le: 0x08)
+        #expect(try await RawCommunicationViewController.send(Data(), apdu: apdu, over: mifare) == Data([0xAA, 0x90, 0x00]))
+        #expect(mifare.sentAPDUs == [apdu])
     }
 
     @Test

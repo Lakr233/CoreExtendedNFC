@@ -383,6 +383,15 @@ struct NFCSessionManagerTests {
         #expect(info.blockCount == 28)
     }
 
+    // TI SCBU004: every write and lock command needs the Option flag (b7) set.
+    @Test
+    func `ISO 15693 writes set the Option flag for Texas Instruments tags only`() {
+        #expect(ISO15693Transport.writeRequestFlags(icManufacturerCode: 0x07) == [.highDataRate, .option])
+        for code in [-1, 0x00, 0x02, 0x04, 0x05, 0x08, 0x16, 0x70, 0x107] {
+            #expect(ISO15693Transport.writeRequestFlags(icManufacturerCode: code) == [.highDataRate])
+        }
+    }
+
     @Test
     func `failure after a user cancel is reported as userCanceled without a sheet message`() {
         // before: the top-level wrappers rethrew the raced error and showed its message.

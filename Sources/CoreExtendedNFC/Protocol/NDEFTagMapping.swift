@@ -163,7 +163,7 @@ public enum NDEFTagMapping {
             dataAreaOffset: dataAreaOffset,
             capacity: capacity,
             keepingControlTLVsBeforeNULLs: false
-        )
+        ).map { ($0.preservedPrefix, $0.capacity, $0.endsDataArea) }
     }
 
     /// ``type2WriteLayout(leadingBytes:dataAreaOffset:capacity:)``; with
@@ -171,15 +171,15 @@ public enum NDEFTagMapping {
     /// TLVs up to the end of `leadingBytes` are kept too. The write path passes it
     /// once no more pages will be read: such TLVs are not stray data, and dropping
     /// them could let the message overwrite the one-time-programmable lock bytes
-    /// they declare.
+    /// they declare. `reserved` holds the byte addresses the kept control TLVs reserve.
     static func type2WriteLayout(
         leadingBytes: Data,
         dataAreaOffset: Int,
         capacity: Int,
         keepingControlTLVsBeforeNULLs: Bool
-    ) throws -> (preservedPrefix: Data, capacity: Int, endsDataArea: Bool)? {
+    ) throws -> (preservedPrefix: Data, capacity: Int, endsDataArea: Bool, reserved: [Range<Int>])? {
         let bytes = [UInt8](leadingBytes)
-        let plainLayout = (preservedPrefix: Data(), capacity: capacity, endsDataArea: true)
+        let plainLayout = (preservedPrefix: Data(), capacity: capacity, endsDataArea: true, reserved: [Range<Int>]())
         var index = 0
         var prefixLength = 0
         var reserved: [Range<Int>] = []
@@ -232,7 +232,7 @@ public enum NDEFTagMapping {
             )
         }
         let usable = end - dataAreaOffset
-        return (Data(bytes.prefix(prefixLength)), usable, usable == capacity)
+        return (Data(bytes.prefix(prefixLength)), usable, usable == capacity, reserved)
     }
 
     /// Extract the NDEF message from Type 5 blocks.
@@ -377,21 +377,7 @@ public enum NDEFTagMapping {
     ) throws -> Data {
         let preservedPrefix = Data(preservedPrefix) // Rebase a slice to index from zero.
         let available = max(0, capacity - preservedPrefix.count)
-        let tlvSize = ndefTLVSize(messageLength: message.count)
-        // The Terminator TLV is optional when the NDEF TLV ends the data area.
-        let dropsTerminator = endsDataArea && tlvSize - 1 == available
-        guard message.count <= maximumNDEFTLVValueLength,
-              tlvSize - (dropsTerminator ? 1 : 0) <= available
-        else {
-            throw NFCError.ndefCapacityExceeded(
-                required: tlvSize - 1,
-                capacity: min(available, maximumNDEFTLVSize - 1)
-            )
-        }
-        var tlv = try preservedPrefix + encodeNDEFTLV(message)
-        if dropsTerminator {
-            tlv.removeLast()
-        }
+        let tlv = try preservedPrefix + encodeNDEFTLV(message, available: available, endsDataArea: endsDataArea)
         return tlv + Data(repeating: 0x00, count: capacity - tlv.count)
     }
 
@@ -485,7 +471,8 @@ public enum NDEFTagMapping {
     /// covering that area are returned.
     ///
     /// The NDEF TLV starts right after the CC (byte 4 or 8 of block 0 onwards),
-    /// whatever the block size, which is where readers start the TLV scan. A message
+    /// whatever the block size, which is where readers start the TLV scan. The
+    /// Terminator TLV is left out when the NDEF TLV fills the MLEN area exactly. A message
     /// longer than FFFEh bytes throws ``NFCError/ndefCapacityExceeded(required:capacity:)``.
     public static func buildType5Blocks(
         message: Data,
@@ -518,12 +505,7 @@ public enum NDEFTagMapping {
             ? (ccLength + memoryLengthUnits * 8 + blockSize - 1) / blockSize
             : addressableBlocks
 
-        let capacity = min(memoryLengthUnits * 8, maximumNDEFTLVSize)
-        let required = ndefTLVSize(messageLength: message.count)
-        guard required <= capacity else {
-            throw NFCError.ndefCapacityExceeded(required: required, capacity: capacity)
-        }
-        let tlv = try encodeNDEFTLV(message)
+        let tlv = try encodeNDEFTLV(message, available: memoryLengthUnits * 8, endsDataArea: true)
 
         let magic: UInt8 = usedBlocks > type5SingleByteAddressableBlocks ? 0xE2 : 0xE1
         let accessByte: UInt8 = writeable ? 0x40 : 0x43
@@ -580,7 +562,8 @@ public enum NDEFTagMapping {
     /// Only the blocks holding the NDEF TLV and its terminator TLV are returned, in
     /// block order (write them in ``lengthLastWriteOrder(_:blockSize:tlvOffset:)``); the
     /// CC is kept as read (a block it shares with the TLV is rewritten with the
-    /// CC bytes unchanged) and memory after the terminator is left untouched.
+    /// CC bytes unchanged) and memory after the terminator is left untouched. A TLV that
+    /// fills the MLEN area exactly is planned without a terminator, as on Type 2 tags.
     /// The data area is bounded by MLEN and by the first `addressableBlockCount`
     /// blocks: the default, ``type5SingleByteAddressableBlocks``, keeps every write
     /// in blocks 0-255; pass ``type5ExtendedAddressableBlocks`` to plan writes past
@@ -605,13 +588,8 @@ public enum NDEFTagMapping {
         let areaLength = type5DataAreaLength(leadingBytes: leadingBytes) ?? 0
 
         let addressableBytes = min(blockCount, addressableBlockCount) * blockSize
-        // A 3-byte TLV length cannot exceed FFFEh (T5T 1.0 §4.4).
-        let capacity = min(areaLength, max(0, addressableBytes - ccLength), maximumNDEFTLVSize)
-        let required = ndefTLVSize(messageLength: message.count)
-        guard required <= capacity else {
-            throw NFCError.ndefCapacityExceeded(required: required, capacity: capacity)
-        }
-        let tlv = try encodeNDEFTLV(message)
+        let available = min(areaLength, max(0, addressableBytes - ccLength))
+        let tlv = try encodeNDEFTLV(message, available: available, endsDataArea: available == areaLength)
 
         var area = Data(cc) + tlv
         let padding = (blockSize - area.count % blockSize) % blockSize
@@ -687,6 +665,25 @@ public enum NDEFTagMapping {
 
     /// Size of the largest NDEF TLV, Terminator TLV included.
     static let maximumNDEFTLVSize = ndefTLVSize(messageLength: maximumNDEFTLVValueLength)
+
+    /// Encode `message` for the `available` bytes left in a data area.
+    ///
+    /// The Terminator TLV is optional when the NDEF TLV ends the data area (NFC Forum
+    /// T2T 1.0 §2.3, nfcpy `tt2.py`; ST RFAL `ndef_t5t.c` for Type 5), so it is left out
+    /// when only the NDEF TLV fits. Pass `endsDataArea: false` when the data area goes on
+    /// after the `available` bytes.
+    static func encodeNDEFTLV(_ message: Data, available: Int, endsDataArea: Bool) throws -> Data {
+        let size = ndefTLVSize(messageLength: message.count)
+        let optional = endsDataArea ? 1 : 0
+        guard message.count <= maximumNDEFTLVValueLength, size - optional <= available else {
+            throw NFCError.ndefCapacityExceeded(
+                required: size - optional,
+                capacity: min(available, maximumNDEFTLVSize - optional)
+            )
+        }
+        let tlv = try encodeNDEFTLV(message)
+        return size <= available ? tlv : tlv.dropLast()
+    }
 
     /// Encode `message` as an NDEF TLV (03h) followed by a Terminator TLV (FEh).
     ///

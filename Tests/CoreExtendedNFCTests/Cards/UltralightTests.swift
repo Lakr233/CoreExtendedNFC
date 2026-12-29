@@ -283,10 +283,11 @@ struct UltralightTests {
     func `NDEF format still writes the Capability Container to page 3`() async throws {
         let mock = MockTransport()
         let info = CardInfo(type: .ntag213, uid: mock.identifier)
-        let userPages = Int(UltralightMemoryMap.forType(.ntag213).userDataEnd) - 3
-        mock.responses = Array(repeating: Data([0x0A]), count: userPages + 1)
+        let cc = Data([0xE1, 0x10, 0x12, 0x00])
+        mock.responses = [Data(count: 16), Data([0x0A]), Data([0x0A]), cc + Data(count: 12)]
+            + Array(repeating: Data([0x0A]), count: 35)
         try await CoreExtendedNFC.formatNDEF(info: info, transport: mock)
-        #expect(mock.sentCommands.last == Data([0xA2, 0x03, 0xE1, 0x10, 0x12, 0x00]))
+        #expect(mock.sentCommands.filter { $0.first == 0xA2 }[1] == Data([0xA2, 0x03]) + cc)
     }
 
     @Test

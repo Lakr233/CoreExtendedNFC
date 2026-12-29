@@ -21,6 +21,7 @@ open class UltralightDump: @unchecked Sendable {
 
         // Read 4 pages at a time using READ command
         var page: UInt8 = 0
+        var rolledOver = false
         while page < lastPlainReadablePage {
             try Task.checkCancellation()
             let data: Data
@@ -32,23 +33,29 @@ open class UltralightDump: @unchecked Sendable {
                 // instead of discarding the whole dump. Ultralight C
                 // (AUTH0/AUTH1), Ultralight EV1 and NTAG21x (AUTH0 with
                 // ACCESS.PROT = 1) all behave this way.
-                if case .invalidResponse = error, !pages.isEmpty {
+                // After a rolled-over READ a missing answer is a refusal too.
+                let isRefusal = if case .invalidResponse = error { true } else { rolledOver && isMissingTagResponse(error) }
+                if isRefusal, !pages.isEmpty {
                     facts.append(.init(key: "Unauthenticated Boundary", value: "Page \(page)"))
                     capabilities = [.authenticationRequired, .partiallyReadable]
                     break
                 }
                 throw error
             }
-            // Each READ returns 4 pages (16 bytes)
-            let bytes = [UInt8](data)
-            for i in 0 ..< 4 {
+            // Each READ returns 4 pages (16 bytes); the ones repeated from page 0 are not kept,
+            // and the next READ starts at the first of them to see whether the tag has that page.
+            let group = (0 ..< 4).map { index in
+                Data(data.dropFirst(index * 4).prefix(4))
+            }
+            let count = Self.pagesBeforeRollOver(in: group, firstPages: pages.prefix(3).map(\.data), uid: cardInfo.uid)
+            for i in 0 ..< count {
                 let pageNum = Int(page) + i
                 guard pageNum < Int(lastPlainReadablePage) else { break }
-                let offset = i * 4
-                pages.append(MemoryDump.Page(number: UInt8(pageNum), data: Data(bytes[offset ..< offset + 4])))
+                pages.append(MemoryDump.Page(number: UInt8(pageNum), data: group[i]))
             }
-            guard page <= UInt8.max - 4 else { break }
-            page += 4
+            rolledOver = count < 4
+            guard let nextPage = UInt8(exactly: Int(page) + count) else { break }
+            page = nextPage
         }
 
         let ndefMessage = NDEFTagMapping.extractType2Message(from: pages)
@@ -87,6 +94,21 @@ open class UltralightDump: @unchecked Sendable {
             facts: facts,
             capabilities: capabilities
         )
+    }
+
+    /// How many pages at the start of a READ answer are real.
+    ///
+    /// A READ that reaches the end of the accessible memory, or the first page protected
+    /// by AUTH0, goes on with pages 0, 1 and 2 (MF0ICU1 / MF0ICU2 / NTAG21x datasheets,
+    /// "READ": roll-over). `firstPages` are the tag's own pages 0-2; without a page 0 that
+    /// holds the UID, nothing is treated as a roll-over.
+    static func pagesBeforeRollOver(in group: [Data], firstPages: [Data], uid: Data) -> Int {
+        guard uid.count >= 3, let uidPage = firstPages.first, uidPage.prefix(3) == uid.prefix(3) else {
+            return group.count
+        }
+        return group.indices.dropFirst().first { index in
+            group[index...].elementsEqual(firstPages.prefix(group.count - index))
+        } ?? group.count
     }
 
     /// Read pages `start ..< end` with READ (30h), stopping early at the first page

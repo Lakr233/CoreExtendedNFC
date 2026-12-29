@@ -74,6 +74,28 @@ public struct UltralightMemoryMap: Sendable, Equatable {
         }
     }
 
+    /// First UID byte of NXP chips (ISO/IEC 7816-6 IC manufacturer code).
+    static let nxpManufacturerCode: UInt8 = 0x04
+
+    /// Memory map for the connected tag: ``forType(_:)``, except that a chip of another
+    /// maker that answers a READ of page 2Bh is known to have at least 44 pages (ST25TN,
+    /// my-d). Pages 4-39 then count as user data, the range these chips had while they
+    /// were taken for an Ultralight C. Nothing beyond them is known, so this map must not
+    /// be used to choose a data area size for a new Capability Container.
+    static func forTag(_ info: CardInfo, commands: UltralightCommands) async throws -> UltralightMemoryMap {
+        guard info.type == .mifareUltralight,
+              let manufacturer = info.uid.first, manufacturer != nxpManufacturerCode,
+              try await commands.probeUltralightCMemory()
+        else { return forType(info.type) }
+        return UltralightMemoryMap(
+            totalPages: 44,
+            userDataStart: 4,
+            userDataEnd: 39,
+            configStart: nil,
+            dynamicLockStart: nil
+        )
+    }
+
     /// Build memory map for a specific card type.
     public static func forType(_ type: CardType) -> UltralightMemoryMap {
         switch type {

@@ -170,7 +170,7 @@ public extension CoreExtendedNFC {
         transport: any NFCTagTransport
     ) async throws {
         let commands = UltralightCommands(transport: transport)
-        let map = UltralightMemoryMap.forType(info.type)
+        let map = try await UltralightMemoryMap.forTag(info, commands: commands)
         let dumper = UltralightDump(commands: commands)
         try await dumper.restore(dump: dump, map: map, target: info)
     }

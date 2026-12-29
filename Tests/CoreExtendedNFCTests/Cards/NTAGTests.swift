@@ -104,8 +104,13 @@ struct NTAGTests {
     @Test
     func `Formatting a refined NTAG212 never writes lock, config or password pages`() async throws {
         let mock = MockTransport()
-        mock.responses = [Data([0x00, 0x04, 0x04, 0x01, 0x01, 0x00, 0x0E, 0x03])]
-            + Array(repeating: Data([0x0A]), count: 64)
+        mock.responses = [
+            Data([0x00, 0x04, 0x04, 0x01, 0x01, 0x00, 0x0E, 0x03]),
+            Data(count: 16), // READ page 3: blank
+            Data([0x0A]), // page 4
+            Data([0x0A]), // page 3
+            Data([0xE1, 0x10, 0x10, 0x00]) + Data(count: 12), // page 3 read back
+        ] + Array(repeating: Data([0x0A]), count: 64)
         let refined = try await CoreExtendedNFC.refineCardInfo(
             CardInfo(type: .mifareUltralight, uid: mock.identifier),
             transport: mock
@@ -115,10 +120,9 @@ struct NTAGTests {
         try await CoreExtendedNFC.formatNDEF(info: refined, transport: mock)
 
         let pagesWritten = mock.sentCommands.filter { $0.first == 0xA2 }.map { $0[1] }
-        #expect(pagesWritten.allSatisfy { $0 == 3 || (4 ... 35).contains($0) })
-        #expect(pagesWritten.contains(35))
+        #expect(pagesWritten == [4, 3] + Array(5 ... 35))
         // CC data area size: 128 bytes / 8 = 0x10.
-        #expect(mock.sentCommands.last == Data([0xA2, 0x03, 0xE1, 0x10, 0x10, 0x00]))
+        #expect(mock.sentCommands.contains(Data([0xA2, 0x03, 0xE1, 0x10, 0x10, 0x00])))
     }
 
     @Test
