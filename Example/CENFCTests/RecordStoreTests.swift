@@ -161,6 +161,77 @@ struct RecordStoreImportTests {
     }
 }
 
+// MARK: - Reading a passport again
+
+@MainActor
+struct PassportReadAgainTests {
+    private func record(
+        _ files: [DataGroupId: UInt8],
+        activeAuth: Bool? = nil,
+        activeAuthStage: PassportSecurityStageStatus = .notAdvertised,
+        origin: PassportRecord.Origin = .chip
+    ) -> PassportRecord {
+        PassportRecord(
+            from: PassportModel(rawDataGroups: files.mapValues { Data([$0]) }, performPassiveAuthentication: false)
+                .replacing(
+                    activeAuthResult: activeAuth.map { ActiveAuthenticationResult(success: $0, details: "") },
+                    securityReport: PassportSecurityReport(activeAuthentication: .init(status: activeAuthStage))
+                ),
+            origin: origin
+        )
+    }
+
+    @Test
+    func `A complete read replaces earlier reads without the photo`() async throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let fileURL = directory.file("passport_records.json")
+        let store = PassportStore(fileURL: fileURL)
+        let other = store.addRead(record([.dg1: 9]))
+        store.addRead(record([.dg1: 1, .sod: 2]))
+        store.addRead(record([.dg1: 1, .sod: 2]))
+        // Two reads that hold the same stay two records.
+        #expect(store.records.count == 3)
+
+        let complete = store.addRead(record([.dg1: 1, .sod: 2, .dg2: 3], activeAuth: true))
+        #expect(store.records.map(\.id) == [complete.id, other.id])
+        await store.flush()
+        #expect(PassportStore(fileURL: fileURL).records.map(\.id) == [complete.id, other.id])
+    }
+
+    @Test
+    func `A record that holds anything the new read does not have is kept`() throws {
+        let complete = record([.dg1: 1, .sod: 2, .dg2: 3])
+        #expect(complete.completes(record([.dg1: 1, .sod: 2])))
+        #expect(!complete.completes(complete))
+        #expect(!record([.dg1: 1, .sod: 2]).completes(complete))
+        // Another passport, a file with other bytes, a file the new read lacks, no DG1.
+        #expect(!complete.completes(record([.dg1: 7, .sod: 2])))
+        #expect(!complete.completes(record([.dg1: 1, .sod: 7])))
+        #expect(!complete.completes(record([.dg1: 1, .dg11: 4])))
+        #expect(!complete.completes(record([.sod: 2])))
+        // Files from elsewhere.
+        #expect(!complete.completes(record([.dg1: 1], origin: .imported)))
+        #expect(!record([.dg1: 1, .dg2: 3], origin: .imported).completes(record([.dg1: 1])))
+    }
+
+    @Test
+    func `A clone check that passed or failed is not replaced by one without a result`() {
+        func complete(_ activeAuth: Bool?) -> PassportRecord {
+            record([.dg1: 1, .dg2: 3], activeAuth: activeAuth, activeAuthStage: activeAuth == nil ? .pending : .succeeded)
+        }
+        let passed = record([.dg1: 1], activeAuth: true)
+        let failed = [record([.dg1: 1], activeAuth: false), record([.dg1: 1], activeAuthStage: .failed)]
+        let unfinished = record([.dg1: 1], activeAuthStage: .pending)
+
+        #expect([true, false, nil].map { complete($0).completes(passed) } == [true, false, false])
+        for earlier in failed {
+            #expect([true, false, nil].map { complete($0).completes(earlier) } == [true, true, false])
+        }
+        #expect([true, false, nil].map { complete($0).completes(unfinished) } == [true, true, true])
+    }
+}
+
 // MARK: - Loading repairs stores and never loses data (D-H1, D-L1, D-L2, A-L8)
 
 @MainActor

@@ -117,9 +117,8 @@ extension PassportDetailViewController {
         switch status {
         case .succeeded: ("checkmark.circle.fill", false)
         case .failed: ("xmark.circle.fill", true)
-        case .fallback: ("exclamationmark.triangle.fill", false)
+        case .fallback, .pending: ("exclamationmark.triangle.fill", false)
         case .skipped, .notAdvertised, .notSupported: ("minus.circle", false)
-        case .pending: ("circle.dotted", false)
         }
     }
 
@@ -182,7 +181,7 @@ extension PassportDetailViewController {
 
     static func statusTitle(_ status: PassportSecurityStageStatus) -> String {
         switch status {
-        case .pending: String(localized: "Pending")
+        case .pending: String(localized: "Not Completed")
         case .succeeded: String(localized: "Succeeded")
         case .failed: String(localized: "Failed")
         case .fallback: String(localized: "Fallback")

@@ -159,7 +159,7 @@ class PassportMRZInputViewController: StackScrollController, PrivacySensitiveScr
         }
     }
 
-    /// The record is saved already; reading again adds a new one.
+    /// The record is saved already; a complete read takes its place.
     func presentPhotoNotReadAlert(for record: PassportRecord, mrzKey: String) {
         let alert = UIAlertController(
             title: String(localized: "Photo Not Read"),

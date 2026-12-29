@@ -49,6 +49,17 @@ class PassportStore {
         return stored
     }
 
+    /// Stores a record read from a chip. It takes the place of earlier, less complete reads of
+    /// the same passport, such as one whose photo was not read.
+    @discardableResult
+    func addRead(_ record: PassportRecord) -> PassportRecord {
+        for earlier in records where record.completes(earlier) {
+            records.removeAll { $0.id == earlier.id }
+            reverificationCache.evict(earlier.id)
+        }
+        return add(record)
+    }
+
     /// The stored record an import of `record` would replace: the one with the
     /// same document number, or `nil` when the import simply adds a record.
     ///

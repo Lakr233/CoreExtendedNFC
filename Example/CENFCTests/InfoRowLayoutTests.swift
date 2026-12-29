@@ -166,7 +166,7 @@ struct InfoRowLayoutTests {
     ]
 
     private static let results = [
-        "Pending", "Succeeded", "Failed", "Fallback", "Skipped", "Not Advertised", "Not Supported", "Not re-verified",
+        "Not Completed", "Succeeded", "Failed", "Fallback", "Skipped", "Not Advertised", "Not Supported", "Not re-verified",
     ]
 
     private static let passiveAuthenticationResults = [

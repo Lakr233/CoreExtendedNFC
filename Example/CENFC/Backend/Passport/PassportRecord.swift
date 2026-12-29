@@ -150,6 +150,27 @@ nonisolated struct PassportRecord: StoredRecord {
         }
     }
 
+    /// Whether this read of a chip holds everything `earlier` does, byte for byte, and more
+    /// files. DG1 is always compared, so both are the same passport. Imported records never count.
+    ///
+    /// The Active Authentication outcome of `earlier` counts too: a passed one needs a passed one
+    /// here, and a failed one needs a result here. Otherwise a cloned chip that failed could get
+    /// rid of that record by breaking off the next read.
+    func completes(_ earlier: PassportRecord) -> Bool {
+        guard !isImported, !earlier.isImported else { return false }
+        let files = passport.rawDataGroups
+        let earlierFiles = earlier.passport.rawDataGroups
+        guard earlierFiles[.dg1] != nil, files.count > earlierFiles.count,
+              earlierFiles.allSatisfy({ files[$0.key] == $0.value })
+        else { return false }
+        let result = passport.activeAuthResult
+        let earlierResult = earlier.passport.activeAuthResult
+        if earlierResult?.success == true { return result?.success == true }
+        // Without a result the stage fails when the chip did not hand out its key.
+        let hasFailed = earlierResult != nil || earlier.passport.securityReport.activeAuthentication.status == .failed
+        return !hasFailed || result != nil
+    }
+
     // MARK: - Display Helpers
 
     var displayName: String {
