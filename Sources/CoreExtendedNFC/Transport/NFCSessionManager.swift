@@ -19,6 +19,8 @@ open class NFCSessionManager: NSObject, NFCTagReaderSessionDelegate, @unchecked 
     /// Session and continuation bookkeeping, shared between the caller's task and the
     /// CoreNFC delegate queue. All access goes through its lock.
     private let scanState = ScanState<NFCTagReaderSession, (CardInfo, any NFCTagTransport)>()
+    /// Whether the pending scan looks for the tag of an open session again.
+    private let isReconnecting = LockedValue(false)
 
     /// Whether the user dismissed the current (or most recently ended) session from
     /// the system NFC sheet. Transports of that session already report later failures
@@ -97,6 +99,45 @@ open class NFCSessionManager: NSObject, NFCTagReaderSessionDelegate, @unchecked 
             throw CancellationError()
         }
         return result
+    }
+
+    /// Find the tag again in the session that is still open, after the link to it broke.
+    ///
+    /// `connect(to:)` does nothing for the tag that is already connected, so polling starts
+    /// over: CoreNFC drops the old tag and reports it as a new one.
+    private func findTagAgain() async throws -> ISO7816Transport {
+        try Task.checkCancellation()
+        let scanID = scanState.makeScanID()
+        isReconnecting.withLock { $0 = true }
+        defer {
+            isReconnecting.withLock { $0 = false }
+            scanState.forgetCancellation(scanID: scanID)
+        }
+        let (_, transport): (CardInfo, any NFCTagTransport) = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                guard let session = scanState.currentSession else {
+                    let canceled = wasCanceledByUser
+                    continuation.resume(throwing: canceled ? NFCError.userCanceled : NFCError.sessionInvalidated("Session ended"))
+                    return
+                }
+                switch scanState.begin(
+                    scanID: scanID, session: session, monitor: scanState.currentMonitor, continuation: continuation
+                ) {
+                case .busy:
+                    continuation.resume(throwing: NFCError.scanInProgress)
+                case .cancelled:
+                    continuation.resume(throwing: CancellationError())
+                case .started:
+                    session.restartPolling()
+                }
+            }
+        } onCancel: {
+            guard let cancelled = scanState.cancel(scanID: scanID) else { return }
+            cancelled.session?.invalidate()
+            cancelled.continuation?.resume(throwing: CancellationError())
+        }
+        guard let transport = transport as? ISO7816Transport else { throw NFCError.tagNotSupported }
+        return transport
     }
 
     /// Update the alert message shown on the NFC system UI.
@@ -197,7 +238,8 @@ open class NFCSessionManager: NSObject, NFCTagReaderSessionDelegate, @unchecked 
         nonisolated(unsafe) let readerSession = session
         nonisolated(unsafe) let nfcTag = detectedTag
         let scanState = scanState
-        Task { @Sendable in
+        let isReconnecting = isReconnecting.withLock { $0 }
+        Task { @Sendable [weak self] in
             do {
                 try await withNFCErrorMapping(monitor) {
                     try await readerSession.connect(to: nfcTag)
@@ -209,12 +251,19 @@ open class NFCSessionManager: NSObject, NFCTagReaderSessionDelegate, @unchecked 
                     return
                 }
                 let (cardInfo, transport) = try managerType.identifyTag(nfcTag, monitor: monitor)
+                (transport as? ISO7816Transport)?.setReconnection { [weak self] in
+                    guard let self else { throw NFCError.sessionInvalidated("NFCSessionManager was released") }
+                    return try await findTagAgain()
+                }
                 NFCLog.info("Tag detected: \(cardInfo.type.description) UID:\(NFCLog.payload(cardInfo.uid))", source: "Session")
                 continuation.resume(returning: (cardInfo, transport))
             } catch {
                 let cancelled = !scanState.finishConnecting(by: readerSession)
                 NFCLog.error("Tag connection failed: \(error.localizedDescription)", source: "Session")
-                readerSession.invalidate(errorMessage: error.localizedDescription)
+                // A failed reconnection leaves the session open for another try.
+                if cancelled || !isReconnecting {
+                    readerSession.invalidate(errorMessage: error.localizedDescription)
+                }
                 continuation.resume(throwing: cancelled ? CancellationError() : error)
             }
         }

@@ -188,6 +188,46 @@ struct PassportReaderTests {
             // The SELECT reply carried only DO'99 and DO'8E and was accepted.
             #expect(transport.unprotectedCommands.dropFirst().first == .selectEF(id: DataGroupId.com.fileID))
         }
+
+        @Test
+        func `Passport reader repeats PACE at the Master File after the tag was lost and goes on in the file`() async throws {
+            let mrzKey = "L898902C<369080619406236"
+            let scenario = PACEReaderScenario.supportedNISTCurves[0]
+            let dg2 = ASN1Parser.encodeTLV(tag: 0x75, value: Data((0 ..< 900).map { UInt8(truncatingIfNeeded: $0 &* 7) }))
+            let transport = try PassportPACESuccessTransport(
+                mrzKey: mrzKey,
+                scenario: scenario,
+                cardAccessData: makeCardAccessData(
+                    securityProtocol: scenario.securityProtocol,
+                    parameterID: scenario.parameterID
+                ),
+                files: [DataGroupId.com.fileID: makeCOMData(), DataGroupId.dg2.fileID: dg2]
+            )
+            // SELECT application, COM (SELECT, header, file), DG2 (SELECT, header, two pieces).
+            transport.losesTagAtProtectedCommand = 9
+
+            let model = try await PassportReader(transport: transport).readPassport(
+                mrzKey: mrzKey,
+                dataGroups: [.com, .dg2],
+                performActiveAuth: false
+            )
+
+            #expect(model.rawDataGroups[.dg2] == dg2)
+            #expect(model.securityReport.pace.status == .succeeded)
+            #expect(transport.reconnectCount == 1)
+            let apdus = transport.sentAPDUs
+            #expect(apdus.count(where: { $0 == .selectMasterFile() }) == 2)
+            #expect(apdus.count(where: { $0.ins == 0x86 }) == 8, "PACE runs twice")
+            #expect(!apdus.contains { $0.ins == 0x84 || $0.ins == 0x82 }, "never BAC")
+            #expect(!apdus.contains(.selectPassportApplication()), "the application is never selected in plain")
+            // DG2 goes on at offset 320 instead of starting over.
+            let selects = transport.unprotectedCommands.indices.filter {
+                transport.unprotectedCommands[$0] == .selectEF(id: DataGroupId.dg2.fileID)
+            }
+            #expect(selects.count == 2)
+            let next = transport.unprotectedCommands[try #require(selects.last) + 1]
+            #expect(next == .readBinaryChunk(offset: 320, length: 96))
+        }
     #endif
 
     private func makeCardAccessData(
@@ -297,7 +337,7 @@ struct PassportReaderTests {
         ]
     }
 
-    private final class PassportPACESuccessTransport: NFCTagTransport, @unchecked Sendable {
+    private final class PassportPACESuccessTransport: ReconnectableTransport, @unchecked Sendable {
         let identifier = Data([0x04, 0x25, 0x11, 0x22, 0x33, 0x44, 0x55])
 
         private let cardAccessData: Data
@@ -330,6 +370,10 @@ struct PassportReaderTests {
         var didCompletePACE = false
         var didUseSecureMessaging = false
         var didReadProtectedFile = false
+        /// Number of the protected command that loses the tag until it is connected again.
+        var losesTagAtProtectedCommand: Int?
+        private(set) var reconnectCount = 0
+        private var isLinkUp = true
 
         init(
             mrzKey: String,
@@ -368,9 +412,14 @@ struct PassportReaderTests {
 
         func sendAPDU(_ apdu: CommandAPDU) async throws -> ResponseAPDU {
             sentAPDUs.append(apdu)
+            guard isLinkUp else { throw NFCError.tagConnectionLost }
 
             if apdu.cla & 0x0C == 0x0C {
                 protectedAPDUs.append(apdu)
+                if protectedAPDUs.count == losesTagAtProtectedCommand {
+                    isLinkUp = false
+                    throw NFCError.tagConnectionLost
+                }
                 return try handleSecureMessaging(apdu)
             }
 
@@ -406,6 +455,13 @@ struct PassportReaderTests {
             default:
                 throw NFCError.invalidResponse(apdu.bytes)
             }
+        }
+
+        func reconnect() async throws {
+            reconnectCount += 1
+            isLinkUp = true
+            sessionKeys = nil
+            selectedFile = nil
         }
 
         private func readBinaryResponse(for apdu: CommandAPDU) -> ResponseAPDU {

@@ -136,6 +136,20 @@ nonisolated struct PassportRecord: StoredRecord {
         )
     }
 
+    /// Whether the chip has a photo that was not read. A passport without one, or with one that
+    /// was read but cannot be shown, does not count.
+    var isPhotoMissing: Bool {
+        guard passport.rawDataGroups[.dg2] == nil else { return false }
+        switch passport.dataGroupReadStatus?[.dg2]?.state {
+        case .failed, .notRead:
+            return true
+        case .unavailable:
+            return passport.availableDataGroups.contains(.dg2) || passport.sod?.dataGroupHashes[.dg2] != nil
+        case .read, .notPresent, nil:
+            return false
+        }
+    }
+
     // MARK: - Display Helpers
 
     var displayName: String {

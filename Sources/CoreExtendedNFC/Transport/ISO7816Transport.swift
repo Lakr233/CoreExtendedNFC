@@ -4,8 +4,15 @@ import Foundation
 /// Transport adapter wrapping `NFCISO7816Tag`.
 ///
 /// Subclasses must preserve thread safety: any added mutable state must be lock-protected or immutable.
-open class ISO7816Transport: ISO7816TagTransporting, @unchecked Sendable {
-    public let tag: NFCISO7816Tag
+open class ISO7816Transport: ISO7816TagTransporting, ReconnectableTransport, @unchecked Sendable {
+    private let currentTag: LockedValue<NFCISO7816Tag>
+    private let findTagAgain = LockedValue<(@Sendable () async throws -> ISO7816Transport)?>(nil)
+
+    /// The connected tag. ``reconnect()`` replaces it.
+    public var tag: NFCISO7816Tag {
+        currentTag.withLock { $0 }
+    }
+
     /// Set by `NFCSessionManager`: once the user cancels the session, failures are
     /// reported as `NFCError.userCanceled`.
     public let terminationMonitor: SessionTerminationMonitor?
@@ -19,8 +26,26 @@ open class ISO7816Transport: ISO7816TagTransporting, @unchecked Sendable {
     }
 
     public init(tag: NFCISO7816Tag, terminationMonitor: SessionTerminationMonitor? = nil) {
-        self.tag = tag
+        currentTag = LockedValue(tag)
         self.terminationMonitor = terminationMonitor
+    }
+
+    /// How ``reconnect()`` finds the tag again. `NFCSessionManager` sets this for the tags it
+    /// connects.
+    func setReconnection(_ find: @escaping @Sendable () async throws -> ISO7816Transport) {
+        findTagAgain.withLock { $0 = find }
+    }
+
+    /// Find the tag again in the same reader session and use it from now on.
+    ///
+    /// - Throws: ``NFCError/unsupportedOperation(_:)`` when this transport does not come from
+    ///   an `NFCSessionManager` scan.
+    open func reconnect() async throws {
+        guard let find = findTagAgain.withLock({ $0 }) else {
+            throw NFCError.unsupportedOperation("This transport cannot connect to its tag again")
+        }
+        let found = try await find().tag
+        currentTag.withLock { $0 = found }
     }
 
     open func send(_: Data) async throws -> Data {
@@ -38,7 +63,14 @@ open class ISO7816Transport: ISO7816TagTransporting, @unchecked Sendable {
             expectedResponseLength: apdu.nfcExpectedResponseLength
         )
         let (data, sw1, sw2) = try await withNFCErrorMapping(terminationMonitor) {
-            try await tag.sendCommand(apdu: nfcAPDU)
+            do {
+                return try await tag.sendCommand(apdu: nfcAPDU)
+            } catch {
+                // The mapped error no longer tells the CoreNFC codes apart.
+                let code = (error as NSError).code
+                NFCLog.error("CoreNFC error \(code) on INS \(String(format: "%02X", apdu.ins))", source: "ISO7816")
+                throw error
+            }
         }
         NFCLog.apduResponse(data: data, sw1: sw1, sw2: sw2, for: apdu, source: "ISO7816")
         return ResponseAPDU(data: data, sw1: sw1, sw2: sw2)

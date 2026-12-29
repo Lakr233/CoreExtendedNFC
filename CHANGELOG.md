@@ -33,6 +33,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Example app:** no UI text is joined with " · " or " • " any more. The dump list shows the date and the summary on separate lines, the passport list the document number and the date, and transit transactions the entry, exit and bus on separate lines. The log list reads "time [level] source".
 - **Example app:** the security report says "Signature valid, issuer not verified", "Hashes match, issuer not verified" and "Not re-verified" instead of three longer texts.
 - `CardInfoRefiner.detectByProbing(transport:)` is now `async throws`; direct callers need `try`.
+- **Passport:** the images DG2, DG5 and DG7 are read after the other data groups, so a photo that breaks off does not cost them.
+- **Passport:** a tag lost for good after DG1 was read gives a partial model with the missing groups as `notRead`, when the transport comes from an `NFCSessionManager` scan. It used to throw `tagConnectionLost`.
 
 ### Fixed
 
@@ -68,6 +70,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Passport:** `MRZKeyGenerator.computeMRZKey` leaves out characters of the document number that the MRZ cannot contain, such as spaces, hyphens and dots.
 - **Passport:** DG11 other names are found inside tag `A0` (several names are joined with a line break), and DG11 and DG12 dates stored as BCD are returned as digits.
 - **Passport:** bytes after the codestream of a JPEG 2000 face image, which can keep iOS from decoding it, are cut off.
+- **Passport:** a photo that breaks off partway is read to the end. When the connection fails or the chip ends secure messaging in the middle of a file, the reader connects to the tag again in the same NFC session, repeats PACE or BAC, checks that it is the same chip and goes on where it stopped, in smaller pieces. Until now the photo was left out and the passport saved without it. Not yet confirmed on a real passport.
+  - At most twice for one file and four times for one passport; then only that file is `notRead`. A cancel and an ended NFC session are not retried.
+  - New: `ReconnectableTransport`, which `ISO7816Transport` implements; `DataGroupReadSession.continueReading(over:)` and `recordFailure(_:for:endsSecureMessaging:)`.
+  - The log says at the info and error levels how each file was read and where it stopped, with the CoreNFC error code.
+- **Passport:** chips that refuse READ BINARY with 160 bytes are asked for 96 and 64 bytes, chips that refuse `B1` for files over 32 KB for the rest with one long `B0`, and bytes sent after the end of a file are ignored. Each of these cost the whole data group before.
+- **Passport:** the face image starts at the first complete JPEG, JP2 or JPEG 2000 codestream signature; a header that contained `0000000C` or `FFD8` gave a wrong start. DG2 with ISO/IEC 39794-5 data, with a first face without an image or with a TLV level that does not parse gives its image too.
+- **Example app:** when the photo of a passport could not be read, an alert says so after the rest is saved and offers to read again, and the detail page shows it. A photo that was read but cannot be shown is no longer missing from the page without a word.
 
 ## [2.1.0] - 2026-10-17
 

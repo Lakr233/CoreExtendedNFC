@@ -7,7 +7,7 @@ import Foundation
 /// exchange), the remaining data groups are marked not read and everything read so far
 /// is kept. Session loss and cancellation propagate.
 public struct DataGroupReadSession: Sendable {
-    public let transport: SecureMessagingTransport
+    public private(set) var transport: SecureMessagingTransport
     public private(set) var rawDataGroups: [DataGroupId: Data] = [:]
     public private(set) var status: [DataGroupId: PassportDataGroupReadResult] = [:]
     /// Data groups listed in EF.COM, once EF.COM was read and listed at least one.
@@ -49,20 +49,26 @@ public struct DataGroupReadSession: Sendable {
         if secureMessagingEnded == nil { secureMessagingEnded = reason }
     }
 
+    /// Go on over `transport`, a new secure messaging session with the same chip.
+    public mutating func continueReading(over transport: SecureMessagingTransport) {
+        self.transport = transport
+        secureMessagingEnded = nil
+    }
+
     /// Whether `dgId` should be selected. Records why when it should not.
     public mutating func shouldSelect(_ dgId: DataGroupId) -> Bool {
-        if let secureMessagingEnded {
-            status[dgId] = PassportDataGroupReadResult(
-                state: .notRead,
-                detail: "Secure messaging ended before this data group: \(secureMessagingEnded)"
-            )
-            return false
-        }
         if dgId != .com, dgId != .sod, isListed(dgId) == false {
             let detail = listedInCOM != nil
                 ? "Neither EF.COM nor the SOD lists \(dgId.name)."
                 : "The SOD does not list \(dgId.name)."
             status[dgId] = PassportDataGroupReadResult(state: .notPresent, detail: detail)
+            return false
+        }
+        if let secureMessagingEnded {
+            status[dgId] = PassportDataGroupReadResult(
+                state: .notRead,
+                detail: "Secure messaging ended before this data group: \(secureMessagingEnded)"
+            )
             return false
         }
         return true
@@ -74,7 +80,6 @@ public struct DataGroupReadSession: Sendable {
             let data = try await body()
             rawDataGroups[dgId] = data
             status[dgId] = PassportDataGroupReadResult(state: .read, detail: "\(data.count) bytes")
-            NFCLog.info("Read \(dgId.name): \(data.count) bytes", source: "Passport")
             if dgId == .com, let parsed = try? COMParser.parse(data), !parsed.dataGroups.isEmpty {
                 listedInCOM = Set(parsed.dataGroups)
             }
@@ -95,18 +100,29 @@ public struct DataGroupReadSession: Sendable {
             }
         } catch {
             if isSessionTerminating(error) { throw error }
-            if firstFailure == nil { firstFailure = error }
-            let reason = error.localizedDescription
-            NFCLog.error("Reading \(dgId.name) failed: \(reason)", source: "Passport")
-            if await transport.isSessionEnded {
-                secureMessagingEnded = reason
-                status[dgId] = PassportDataGroupReadResult(
-                    state: .notRead,
-                    detail: "Secure messaging ended while reading this data group: \(reason)"
-                )
-            } else {
-                status[dgId] = PassportDataGroupReadResult(state: .failed, detail: reason)
-            }
+            await recordFailure(error, for: dgId)
+        }
+    }
+
+    /// Record that `error` cost `dgId`.
+    ///
+    /// - Parameter endsSecureMessaging: the session is over even if the transport does not know it.
+    public mutating func recordFailure(
+        _ error: any Error,
+        for dgId: DataGroupId,
+        endsSecureMessaging: Bool = false
+    ) async {
+        if firstFailure == nil { firstFailure = error }
+        let reason = error.localizedDescription
+        let hasEnded = await transport.isSessionEnded
+        if endsSecureMessaging || hasEnded {
+            secureMessagingEnded = reason
+            status[dgId] = PassportDataGroupReadResult(
+                state: .notRead,
+                detail: "Secure messaging ended while reading this data group: \(reason)"
+            )
+        } else {
+            status[dgId] = PassportDataGroupReadResult(state: .failed, detail: reason)
         }
     }
 }

@@ -1,6 +1,7 @@
 @testable import CENFC
 import CoreExtendedNFC
 import Foundation
+import ImageIO
 import Testing
 import UIKit
 
@@ -251,8 +252,122 @@ struct NFCErrorMessageTests {
 }
 
 @MainActor
+struct PassportPhotoTests {
+    static func record(
+        dg2: Data? = nil,
+        state: PassportDataGroupReadState?,
+        listed: [DataGroupId] = [.dg1, .dg2]
+    ) -> PassportRecord {
+        var raw: [DataGroupId: Data] = [.dg1: Data([0x61])]
+        raw[.dg2] = dg2
+        return PassportRecord(from: PassportModel(
+            ldsVersion: nil, unicodeVersion: nil,
+            availableDataGroups: listed,
+            mrz: nil, faceImageData: nil, signatureImageData: nil,
+            additionalPersonalDetails: nil, additionalDocumentDetails: nil,
+            securityInfos: nil, securityInfoRaw: nil,
+            activeAuthPublicKey: nil, activeAuthPublicKeyRaw: nil,
+            sod: nil, sodRaw: nil,
+            passiveAuthResult: nil, activeAuthResult: nil,
+            rawDataGroups: raw,
+            dataGroupReadStatus: state.map { [.dg2: .init(state: $0)] }
+        ))
+    }
+
+    /// 75 { 5F2E `content` }
+    static func dg2(_ content: Data) -> Data {
+        ASN1Parser.encodeTLV(tag: 0x75, value: ASN1Parser.encodeTLV(tag: 0x5F2E, value: content))
+    }
+
+    @Test
+    func `A photo counts as missing only when the chip has one that was not read`() {
+        #expect(Self.record(state: .notRead).isPhotoMissing)
+        #expect(Self.record(state: .failed).isPhotoMissing)
+        #expect(Self.record(state: .unavailable).isPhotoMissing)
+        #expect(!Self.record(state: .unavailable, listed: [.dg1]).isPhotoMissing)
+        #expect(!Self.record(state: .notPresent, listed: [.dg1]).isPhotoMissing)
+        #expect(!Self.record(state: nil).isPhotoMissing)
+        // Read, but not an image: that is another problem.
+        #expect(!Self.record(dg2: Self.dg2(Data([1, 2, 3])), state: .read).isPhotoMissing)
+    }
+
+    private func texts(in view: UIView) -> [String] {
+        var own: [String?] = []
+        if let label = view as? UILabel { own.append(label.text) }
+        if let button = view as? UIButton { own.append(button.currentAttributedTitle?.string) }
+        return own.compactMap(\.self) + view.subviews.flatMap(texts(in:))
+    }
+
+    @Test
+    func `The detail page says so when the photo was not read or cannot be shown`() async throws {
+        let missing = PassportDetailViewController(record: Self.record(state: .notRead))
+        missing.loadViewIfNeeded()
+        let missingTexts = texts(in: missing.view)
+        #expect(missingTexts.contains(String(localized: "Photo")))
+        #expect(missingTexts.contains(String(localized: "Not read")))
+
+        let unknown = PassportDetailViewController(
+            record: Self.record(dg2: Self.dg2(Data([1, 2, 3])), state: .read)
+        )
+        unknown.loadViewIfNeeded()
+        let sentence = String(localized: "This photo cannot be shown here.")
+        for _ in 0 ..< 100 where !texts(in: unknown.view).contains(sentence) {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        #expect(texts(in: unknown.view).contains(sentence))
+
+        let none = PassportDetailViewController(record: Self.record(state: .notPresent, listed: [.dg1]))
+        none.loadViewIfNeeded()
+        #expect(!texts(in: none.view).contains(String(localized: "Photo")))
+    }
+
+    /// Some passports hold the JPEG 2000 codestream without the JP2 file around it.
+    @Test
+    func `A raw JPEG 2000 codestream is shown`() throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 80)).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 40, height: 80))
+        }
+        let file = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(file, "public.jpeg-2000" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try #require(image.cgImage), nil)
+        #expect(CGImageDestinationFinalize(destination))
+        let start = try #require((file as Data).range(of: Data([0xFF, 0x4F, 0xFF, 0x51]))?.lowerBound)
+
+        // `0000000C` in the header before it is not the start of a JP2 file.
+        let content = Data([0x46, 0x41, 0x43, 0x00, 0x00, 0x00, 0x00, 0x0C]) + (file as Data)[start...]
+        let previews = PassportDetailViewController.decodePreviews(
+            for: Self.record(dg2: Self.dg2(content), state: .read).passport
+        )
+
+        #expect(previews.faceImage?.size == CGSize(width: 64 * image.scale, height: 80 * image.scale))
+        #expect(previews.payloads[.dg2]?.sourceFormatName == "JPEG2000 Codestream")
+    }
+}
+
+@MainActor
 @Suite(.serialized)
 struct AlertQueueTests {
+    @Test
+    func `A photo that was not read offers to read the passport again`() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        let input = PassportMRZInputViewController()
+        window.rootViewController = UINavigationController(rootViewController: input)
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        input.presentPhotoNotReadAlert(for: PassportPhotoTests.record(state: .notRead), mrzKey: "")
+        try await waitUntil { input.presentedViewController is UIAlertController }
+        let alert = try #require(input.presentedViewController as? UIAlertController)
+        #expect(alert.title == String(localized: "Photo Not Read"))
+        #expect(alert.message == String(localized: "Reading stopped partway. What was read has been saved."))
+        #expect(alert.actions.map(\.title) == [String(localized: "OK"), String(localized: "Read Again")])
+        await withCheckedContinuation { continuation in
+            alert.dismiss(animated: false) { continuation.resume() }
+        }
+    }
+
     @Test
     func `Back-to-back alerts are shown one after another`() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
