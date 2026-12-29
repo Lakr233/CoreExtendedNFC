@@ -36,6 +36,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **FeliCa:** FeliCa Lite and Lite-S can be dumped. They answer only Polling, Read and Write Without Encryption (FeliCa Lite-S User's Manual 1.4, Table 2-3), so the Request Service the dump began with was never answered. They are now read block by block: the user blocks and REG, ID, D_ID, SER_C, SYS_C, CKV and MC, and on Lite-S WCNT, STATE and CRC_CHECK, plus the NDEF message. Blocks that need authentication are left out and the dump is marked `authenticationRequired` and `partiallyReadable`. A tag with the NDEF system code `12FC` that does not answer Request Service is dumped as its NDEF area.
 - **Card identification:** cancelling the scan or losing the card while an ISO 7816 card is probed throws, as for the other families. The coarse type was returned instead, so the **example app** and App Clip showed a cancelled scan as a card, and the app saved it.
+- **Type 2:** the dump of a tag that is not identified (NTAG203, NTAG I2C, Ultralight AES, NTAG 223 / 224 DNA) goes on to the end of the data area its CC declares, so it holds the NDEF message `readNDEF` finds, and is marked `partiallyReadable` with a `Memory Size` fact. It stopped after 16 pages and was reported as complete. The original 16-page Ultralight still is.
 
 ## [2.1.0] - 2026-10-17
 

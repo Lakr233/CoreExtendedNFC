@@ -15,7 +15,9 @@ public extension CoreExtendedNFC {
             let commands = UltralightCommands(transport: transport)
             let map = UltralightMemoryMap.forType(info.type)
             let dumper = UltralightDump(commands: commands)
-            return try await dumper.dumpAll(cardInfo: info, map: map)
+            let dump = try await dumper.dumpAll(cardInfo: info, map: map)
+            guard info.type == .mifareUltralight else { return dump }
+            return try await extendGenericType2Dump(dump, mapPages: Int(map.totalPages), dumper: dumper)
 
         case .mifareDesfire:
             return try await dumpDESFire(info: info, transport: transport)
@@ -44,6 +46,38 @@ public extension CoreExtendedNFC {
             // No dump flow exists for this card type.
             throw NFCError.tagNotSupported
         }
+    }
+
+    /// Continue the dump of a Type 2 tag that was not identified (NTAG203, NTAG I2C,
+    /// Ultralight AES, ...) past the 16-page map it is given.
+    ///
+    /// Only the original Ultralight ends there: its READ 0Fh rolls over to pages 00h-02h
+    /// (MF0ICU1 §7.6.5) and `dump` is returned unchanged. Any other tag is read on to the
+    /// end of the data area its CC declares, or to the first page it refuses, and marked
+    /// ``CardCapability/partiallyReadable``, as its real size stays unknown.
+    static func extendGenericType2Dump(
+        _ dump: MemoryDump,
+        mapPages: Int,
+        dumper: UltralightDump
+    ) async throws -> MemoryDump {
+        guard dump.capabilities == [.readable], dump.pages.count == mapPages else { return dump }
+        let end = try await dumper.readPagesUntilRejected(from: mapPages - 1, to: mapPages + 3)
+        guard end.dropFirst().map(\.data) != dump.pages.prefix(3).map(\.data) else { return dump }
+
+        let declaredPages = NDEFTagMapping.type2DeclaredPageCount(from: dump.pages) ?? mapPages
+        let pages = try await dump.pages + dumper.readPagesUntilRejected(from: mapPages, to: declaredPages)
+        let ndefMessage = NDEFTagMapping.extractType2Message(from: pages)
+        return MemoryDump(
+            cardInfo: dump.cardInfo,
+            pages: pages,
+            ndefMessage: ndefMessage,
+            facts: [
+                .init(key: "Pages", value: "\(pages.count)"),
+                .init(key: "Memory Size", value: "Unknown (the tag may have more pages)"),
+                ndefMessage.map { .init(key: "NDEF Bytes", value: "\($0.count)") },
+            ].compactMap(\.self),
+            capabilities: [.partiallyReadable]
+        )
     }
 
     /// Dump a DESFire card: list apps, list files, read all accessible data.

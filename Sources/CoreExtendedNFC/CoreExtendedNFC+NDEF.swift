@@ -36,7 +36,8 @@ public extension CoreExtendedNFC {
             let payload = try await readType5NDEF(transport: iso15693Transport)
             return try parseReadNDEF(payload)
         case .ntag, .mifareUltralight:
-            let dump = try await dumpCard(info: info, transport: transport)
+            let dump = try await UltralightDump(commands: UltralightCommands(transport: transport))
+                .dumpAll(cardInfo: info, map: .forType(info.type))
             if let parsed = dump.parsedNDEFMessage {
                 return parsed
             }
