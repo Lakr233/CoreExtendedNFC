@@ -25726,7 +25726,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieser Eintrag wurde aus einer Datei importiert. Die passive Authentisierung wird auf diesem Gerät erneut geprüft; Prüfungen, die den Chip erfordern, werden nicht wiederholt. Lesen Sie den Chip erneut, um ihn vollständig zu prüfen."
+            "value" : "Dieser Eintrag wurde aus einer Datei importiert. Passive Authentication wird auf diesem Gerät erneut geprüft; Prüfungen, die den Chip erfordern, werden nicht wiederholt. Lesen Sie den Chip erneut, um ihn vollständig zu prüfen."
           }
         },
         "en" : {
@@ -27530,7 +27530,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Passive und aktive Authentisierung prüfen die Datenintegrität und die Echtheit des Chips."
+            "value" : "Passive und Active Authentication prüfen die Datenintegrität und die Echtheit des Chips."
           }
         },
         "en" : {
