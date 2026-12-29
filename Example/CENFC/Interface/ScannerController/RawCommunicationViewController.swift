@@ -191,11 +191,16 @@ class RawCommunicationViewController: StackScrollController, ClosingAwareScreen 
     }
 
     private var communicationMode: CommunicationMode {
+        Self.usesAPDU(cardInfo) ? .apdu : .rawBytes
+    }
+
+    /// Whether commands for this card are APDUs, judged before it is presented again.
+    /// The scan sets `initialSelectedAID` (possibly empty) for every tag Core NFC reaches
+    /// over ISO 7816, whatever card type it was then identified as.
+    nonisolated static func usesAPDU(_ cardInfo: CardInfo) -> Bool {
         switch cardInfo.type.family {
-        case .type4, .passport:
-            .apdu
-        default:
-            .rawBytes
+        case .type4, .passport: true
+        default: cardInfo.initialSelectedAID != nil
         }
     }
 
@@ -285,16 +290,10 @@ class RawCommunicationViewController: StackScrollController, ClosingAwareScreen 
 
             manager.setAlertMessage(String(localized: "Sending…"))
 
-            let response: Data
-            if let apdu {
-                let apduResponse = try await transport.sendAPDU(apdu)
-                // Combine data + SW1 + SW2
-                var fullResponse = apduResponse.data
-                fullResponse.append(apduResponse.sw1)
-                fullResponse.append(apduResponse.sw2)
-                response = fullResponse
-            } else {
-                response = try await transport.send(commandData)
+            guard let response = try await Self.send(commandData, apdu: apdu, over: transport) else {
+                manager.invalidate(errorMessage: String(localized: "Invalid APDU"))
+                appendLog("TX: \(commandData.hexDump)\nERROR: \(String(localized: "Invalid APDU"))")
+                return
             }
 
             manager.setAlertMessage(String(localized: "Done"))
@@ -308,6 +307,22 @@ class RawCommunicationViewController: StackScrollController, ClosingAwareScreen 
                 appendLog("TX: \(commandData.hexDump)\nERROR: \(NFCErrorMessage.message(for: error))")
             }
         }
+    }
+
+    /// Sends the command as an APDU when the connected tag takes only APDUs (ISO 7816) or
+    /// `apdu` is set, and as raw bytes otherwise. An APDU's answer is its data, SW1 and SW2.
+    /// Returns `nil`, with nothing sent, when an ISO 7816 tag would get bytes that are not an APDU.
+    nonisolated static func send(
+        _ commandData: Data,
+        apdu: CommandAPDU?,
+        over transport: any NFCTagTransport
+    ) async throws -> Data? {
+        let needsAPDU = transport is any ISO7816TagTransporting
+        guard let apdu = apdu ?? (needsAPDU ? parseAPDU(commandData) : nil) else {
+            return needsAPDU ? nil : try await transport.send(commandData)
+        }
+        let response = try await transport.sendAPDU(apdu)
+        return response.data + Data([response.sw1, response.sw2])
     }
 
     // MARK: - APDU Parsing

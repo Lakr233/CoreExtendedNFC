@@ -59,6 +59,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Ultralight:** a dump no longer shows the first pages again after the last readable page, and a message cut off there is no longer completed with them.
 - **Example app:** an address that already has its scheme (`https://…`, `tel:…`) is saved as it is in the URI editor. The chosen prefix was put in front of it, which gave `https://https://…`.
 - **Example app:** records scanned from one tag are listed in the order of the tag, and selected records are written from top to bottom of the list.
+- **Example app:** Raw Communication sends APDUs to every card reached over ISO 7816, such as unidentified smart cards, which refused the raw bytes it sent before.
 
 ## [2.1.0] - 2026-10-17
 
