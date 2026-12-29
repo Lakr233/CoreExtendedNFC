@@ -211,8 +211,9 @@ struct NDEFTests {
             transport: transport
         )
 
-        // The empty NDEF TLV first, the CC last, nothing else.
-        #expect(transport.writtenBlocks.map(\.number) == [1, 0])
+        // The empty NDEF TLV first, then the CC, then the rest of the memory.
+        #expect(transport.writtenBlocks.map(\.number) == [1, 0, 2, 3, 4])
+        #expect(transport.writtenBlocks.dropFirst(2).allSatisfy { $0.data == Data(count: 4) })
         #expect(transport.writtenBlocks[0].data == Data([0x03, 0x00, 0xFE, 0x00]))
         #expect(transport.writtenBlocks[1].data == Data([0xE1, 0x40, 0x02, 0x00]))
     }
@@ -761,7 +762,7 @@ struct NDEFTests {
             transport: transport
         )
 
-        #expect(transport.writtenBlocks.map(\.number) == [1, 0])
+        #expect(transport.writtenBlocks.map(\.number) == [1, 0] + Array(2 ... 255))
         // NDEF area = 255 blocks × 4 bytes = 1020 bytes → MLEN 127.
         #expect(transport.writtenBlocks[1].data == Data([0xE1, 0x40, 0x7F, 0x00]))
     }
@@ -892,8 +893,8 @@ struct NDEFTests {
 
         // Probed with a read of the last block before anything was written.
         #expect(transport.extendedReadBlockNumbers == [511])
-        #expect(transport.writtenBlocks.map(\.number) == [1, 0])
-        #expect(transport.extendedWrittenBlockNumbers.isEmpty)
+        #expect(transport.writtenBlocks.map(\.number) == [1, 0] + Array(2 ... 255))
+        #expect(transport.extendedWrittenBlockNumbers == Array(256 ... 511))
         // NDEF area = 511 blocks × 4 bytes = 2044 bytes → MLEN 255, two-byte addressing magic.
         #expect(transport.storedBlocks[0] == Data([0xE2, 0x40, 0xFF, 0x00]))
         #expect(transport.storedBlocks[1] == Data([0x03, 0x00, 0xFE, 0x00]))
@@ -902,6 +903,7 @@ struct NDEFTests {
         let message = NDEFMessage(records: [
             NDEFRecord(typeNameFormat: .mimeMedia, type: Data("text/plain".utf8), payload: Data(repeating: 0x5A, count: 1500)),
         ])
+        transport.extendedWrittenBlockNumbers = []
         try await CoreExtendedNFC.writeNDEF(message, info: info, transport: transport)
         // TLV 1520 bytes + FE terminator after the 4-byte CC → blocks 1-381.
         #expect(transport.extendedWrittenBlockNumbers == Array(256 ... 381))
@@ -917,7 +919,8 @@ struct NDEFTests {
         let info = CardInfo(type: .iso15693_generic, uid: transport.identifier, icManufacturer: 0x04)
         try await CoreExtendedNFC.formatNDEF(info: info, transport: transport)
 
-        #expect(transport.writtenBlocks.map(\.number) == [2, 1, 0])
+        #expect(transport.writtenBlocks.map(\.number) == [2, 1, 0] + Array(3 ... 255))
+        #expect(transport.extendedWrittenBlockNumbers == Array(256 ... 1023))
         // 1022 data blocks × 4 bytes = 4088 bytes → MLEN 511 (01FFh) in CC bytes 6-7.
         #expect(transport.storedBlocks[0] == Data([0xE2, 0x40, 0x00, 0x00]))
         #expect(transport.storedBlocks[1] == Data([0x00, 0x00, 0x01, 0xFF]))
@@ -940,7 +943,7 @@ struct NDEFTests {
             info: CardInfo(type: .iso15693_generic, uid: transport.identifier, icManufacturer: 0x04),
             transport: transport
         )
-        #expect(transport.writtenBlocks.map(\.number) == [1, 0])
+        #expect(transport.writtenBlocks.map(\.number) == [1, 0] + Array(2 ... 255))
         #expect(transport.extendedWrittenBlockNumbers.isEmpty)
         #expect(transport.storedBlocks[0] == Data([0xE1, 0x40, 0x7F, 0x00]))
     }

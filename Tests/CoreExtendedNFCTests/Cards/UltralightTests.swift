@@ -285,8 +285,9 @@ struct UltralightTests {
         let info = CardInfo(type: .ntag213, uid: mock.identifier)
         let cc = Data([0xE1, 0x10, 0x12, 0x00])
         mock.responses = [Data(count: 16), Data([0x0A]), Data([0x0A]), cc + Data(count: 12)]
+            + Array(repeating: Data([0x0A]), count: 35)
         try await CoreExtendedNFC.formatNDEF(info: info, transport: mock)
-        #expect(mock.sentCommands.filter { $0.first == 0xA2 }.last == Data([0xA2, 0x03]) + cc)
+        #expect(mock.sentCommands.filter { $0.first == 0xA2 }[1] == Data([0xA2, 0x03]) + cc)
     }
 
     @Test

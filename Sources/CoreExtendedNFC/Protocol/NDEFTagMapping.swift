@@ -163,7 +163,7 @@ public enum NDEFTagMapping {
             dataAreaOffset: dataAreaOffset,
             capacity: capacity,
             keepingControlTLVsBeforeNULLs: false
-        )
+        ).map { ($0.preservedPrefix, $0.capacity, $0.endsDataArea) }
     }
 
     /// ``type2WriteLayout(leadingBytes:dataAreaOffset:capacity:)``; with
@@ -171,15 +171,15 @@ public enum NDEFTagMapping {
     /// TLVs up to the end of `leadingBytes` are kept too. The write path passes it
     /// once no more pages will be read: such TLVs are not stray data, and dropping
     /// them could let the message overwrite the one-time-programmable lock bytes
-    /// they declare.
+    /// they declare. `reserved` holds the byte addresses the kept control TLVs reserve.
     static func type2WriteLayout(
         leadingBytes: Data,
         dataAreaOffset: Int,
         capacity: Int,
         keepingControlTLVsBeforeNULLs: Bool
-    ) throws -> (preservedPrefix: Data, capacity: Int, endsDataArea: Bool)? {
+    ) throws -> (preservedPrefix: Data, capacity: Int, endsDataArea: Bool, reserved: [Range<Int>])? {
         let bytes = [UInt8](leadingBytes)
-        let plainLayout = (preservedPrefix: Data(), capacity: capacity, endsDataArea: true)
+        let plainLayout = (preservedPrefix: Data(), capacity: capacity, endsDataArea: true, reserved: [Range<Int>]())
         var index = 0
         var prefixLength = 0
         var reserved: [Range<Int>] = []
@@ -232,7 +232,7 @@ public enum NDEFTagMapping {
             )
         }
         let usable = end - dataAreaOffset
-        return (Data(bytes.prefix(prefixLength)), usable, usable == capacity)
+        return (Data(bytes.prefix(prefixLength)), usable, usable == capacity, reserved)
     }
 
     /// Extract the NDEF message from Type 5 blocks.
