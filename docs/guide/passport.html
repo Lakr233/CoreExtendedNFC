@@ -61,6 +61,21 @@ let passport = try await CoreExtendedNFC.readPassport(
 <pre><code class="language-swift">let result = passport.reverifyPassiveAuthentication(trustAnchorsDER: cscas)
 let updated = passport.reverifyingSecurity(trustAnchorsDER: cscas)   // PA and AA re-judged</code></pre>
 <p>The status types are <code>PassiveAuthenticationStatus</code> (on <code>passiveAuthResult</code>) and <code>ActiveAuthenticationStatus</code> (on <code>activeAuthResult</code>); the DG15 key is an <code>ActiveAuthenticationPublicKey</code>. The 1.x names <code>PassiveAuthStatus</code>, <code>ActiveAuthStatus</code> and <code>ActiveAuthPublicKey</code> are deprecated typealiases.</p>
+<h3 id="signing-key">Signing Key</h3>
+<p><code>passport.checkSigningKey()</code> looks for known weaknesses in the RSA keys of the certificates embedded in EF.SOD. It works offline on any model with EF.SOD bytes, is not part of <code>securityReport</code>, and does not change Passive Authentication: a weak key still verifies, but anyone who computed the private key could have made the signature. Call it off the main thread.</p>
+<pre><code class="language-swift">switch passport.checkSigningKey() {
+case .noKnownWeakness: break            // not a proof that the key is secure
+case let .weak(reasons, isRevoked): showWarning(reasons, isRevoked)
+case .notApplicable: break              // not an RSA key
+case .unableToCheck: break              // no certificate, or it cannot be parsed
+}</code></pre>
+<ul>
+<li><code>listedCertificate</code>: one of the <a href="https://github.com/hannob/passportcerts">59 certificates published on 2026-12-28</a>, matched by SHA-256 fingerprint. <code>isRevoked</code> is <code>true</code> only when the Document Signer certificate is one of the 58 Chinese ones, which China has revoked. No revocation list is fetched.</li>
+<li><code>closePrimes</code>: Fermat factorization succeeds within 100 steps.</li>
+<li><code>sharedPrime</code>: the modulus has a common divisor with one of the 38 published moduli that share primes.</li>
+<li><code>roca</code>: the modulus has the ROCA fingerprint (CVE-2017-15361).</li>
+</ul>
+<p>RSA moduli below 1024 or above 16384 bits, and zero, negative or even ones, are <code>unableToCheck</code>. For a single DER certificate use <code>SigningKeyChecker.check(certificateDER:)</code>.</p>
 <h2 id="offline">Offline Models</h2>
 <p>To rebuild a model from data-group bytes you stored, for example in a file or database, use <code>PassportModel(rawDataGroups:)</code>. It applies the reader's own parsers to EF.COM, DG1, DG2, DG7, DG11, DG12, DG14, DG15 and EF.SOD, and runs Passive Authentication unless <code>performPassiveAuthentication</code> is <code>false</code>. Passive Authentication verifies a CMS signature, so keep it off the main thread. Active Authentication needs the chip, so <code>activeAuthResult</code> is <code>nil</code> and the chip stages of the security report are <code>skipped</code>.</p>
 <pre><code class="language-swift">let model = PassportModel(

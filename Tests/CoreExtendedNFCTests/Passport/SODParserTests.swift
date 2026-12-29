@@ -488,14 +488,17 @@ struct SODParserTests {
             #expect(result.status == .trustChainInvalid)
         }
 
-        private func makeSignedSOD(
+        /// `privateKey` (freed here) replaces the generated signer key; `otherCertificate` is embedded too.
+        func makeSignedSOD(
             rawDataGroups: [DataGroupId: Data],
             returnSignerDER _: Bool = false,
             eContentTypeOID: String = "2.23.136.1.1.1",
-            keyUsage: String? = nil
+            keyUsage: String? = nil,
+            privateKey: OpaquePointer? = nil,
+            otherCertificate: OpaquePointer? = nil
         ) throws -> (Data, Data) {
             let ldsSecurityObject = buildLDSSecurityObject(rawDataGroups: rawDataGroups)
-            let (certificate, privateKey) = try makeSelfSignedCertificate(keyUsage: keyUsage)
+            let (certificate, privateKey) = try makeSelfSignedCertificate(keyUsage: keyUsage, privateKey: privateKey)
             let signerDER = try exportCertificateDER(certificate)
             defer {
                 X509_free(certificate)
@@ -519,6 +522,10 @@ struct SODParserTests {
                 throw NFCError.cryptoError("CMS_sign failed")
             }
             defer { CMS_ContentInfo_free(cms) }
+
+            if let otherCertificate, CMS_add1_cert(cms, otherCertificate) != 1 {
+                throw NFCError.cryptoError("CMS_add1_cert failed")
+            }
 
             let oid = eContentTypeOID.withCString { OBJ_txt2obj($0, 1) }
             guard let oid else {
@@ -567,7 +574,8 @@ struct SODParserTests {
                 result.append(dgHash)
             }
 
-            return ASN1Parser.encodeTLV(tag: 0x30, value: version + hashAlgorithm + dgHashes)
+            return ASN1Parser.encodeTLV(tag: 0x30, value:
+                version + hashAlgorithm + ASN1Parser.encodeTLV(tag: 0x30, value: dgHashes))
         }
 
         private func dataGroupNumber(for dgId: DataGroupId) -> UInt8? {
@@ -592,7 +600,7 @@ struct SODParserTests {
             }
         }
 
-        private func makeSelfSignedCertificate(keyUsage: String? = nil) throws -> (OpaquePointer, OpaquePointer) {
+        func makeRSAKey(bits: Int32 = 1024) throws -> OpaquePointer {
             guard let keygenContext = EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, nil) else {
                 throw NFCError.cryptoError("Failed to allocate RSA keygen context")
             }
@@ -602,7 +610,7 @@ struct SODParserTests {
                 throw NFCError.cryptoError("EVP_PKEY_keygen_init failed")
             }
 
-            guard EVP_PKEY_CTX_set_rsa_keygen_bits(keygenContext, 1024) == 1 else {
+            guard EVP_PKEY_CTX_set_rsa_keygen_bits(keygenContext, bits) == 1 else {
                 throw NFCError.cryptoError("EVP_PKEY_CTX_set_rsa_keygen_bits failed")
             }
 
@@ -610,6 +618,14 @@ struct SODParserTests {
             guard EVP_PKEY_keygen(keygenContext, &generatedKey) == 1, let privateKey = generatedKey else {
                 throw NFCError.cryptoError("EVP_PKEY_keygen failed")
             }
+            return privateKey
+        }
+
+        func makeSelfSignedCertificate(
+            keyUsage: String? = nil,
+            privateKey: OpaquePointer? = nil
+        ) throws -> (OpaquePointer, OpaquePointer) {
+            let privateKey = try privateKey ?? makeRSAKey()
 
             guard let certificate = X509_new() else {
                 EVP_PKEY_free(privateKey)
@@ -663,7 +679,7 @@ struct SODParserTests {
             return (certificate, privateKey)
         }
 
-        private func exportCertificateDER(_ certificate: OpaquePointer) throws -> Data {
+        func exportCertificateDER(_ certificate: OpaquePointer) throws -> Data {
             guard let output = BIO_new(BIO_s_mem()) else {
                 throw NFCError.cryptoError("BIO_new failed for certificate export")
             }

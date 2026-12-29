@@ -10,6 +10,47 @@ extension PassportDetailViewController {
         let isDestructive: Bool
         var isPassiveAuthentication = false
         var isActiveAuthentication = false
+        var description = String(localized: "Security mechanism status and result detail.")
+        /// Shows the description under the value; the page hides it otherwise.
+        var showsDescription = false
+    }
+
+    /// The row for the check of the key that signed the EF.SOD
+    /// (`PassportModel.checkSigningKey()`), or "Verifying" while `result` is `nil`.
+    static func signingKeyRow(for result: SigningKeyCheckResult?) -> SecurityRow {
+        let value: String
+        var icon = "minus.circle"
+        var isWeak = false
+        var description = String(localized: "Checks whether the key that signed the chip data has a known weakness.")
+        switch result {
+        case nil:
+            value = String(localized: "Verifying…")
+            icon = "circle.dotted"
+        case .noKnownWeakness:
+            value = String(localized: "No known weakness found")
+            icon = "checkmark.circle.fill"
+        case let .weak(_, isRevoked):
+            value = String(localized: "Weak key")
+            icon = "xmark.circle.fill"
+            isWeak = true
+            description = isRevoked
+                ? String(localized: "This key can be cracked, and the issuing country has revoked its certificate.")
+                : String(localized: "This key can be cracked, so the signature doesn't prove the data is genuine.")
+        case .notApplicable:
+            value = String(localized: "Not applicable")
+            description = String(localized: "This check covers RSA keys only. The chip data was signed with another type of key.")
+        case .unableToCheck:
+            value = String(localized: "Unable to check")
+            description = String(localized: "The Document Signer certificate is missing or can't be parsed.")
+        }
+        return SecurityRow(
+            title: String(localized: "Signing Key"),
+            value: value,
+            icon: icon,
+            isDestructive: isWeak,
+            description: description,
+            showsDescription: isWeak
+        )
     }
 
     /// The security report rows for `record`.

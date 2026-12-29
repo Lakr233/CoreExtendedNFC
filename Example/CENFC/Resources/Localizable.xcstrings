@@ -23714,7 +23714,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieser Eintrag wurde aus einer Datei importiert. Die passive Authentisierung wird auf diesem Gerät anhand der Datengruppen der Datei erneut ausgeführt; ohne vertrauenswürdiges CSCA-Zertifikat kann sie höchstens die Hashes und die SOD-Signatur bestätigen. Ein gespeichertes Ergebnis der aktiven Authentisierung wird anhand dieses Ergebnisses neu bewertet; die Challenge selbst erfordert den Chip und wird nicht wiederholt. BAC, PACE und Chip-Authentisierung erfordern den physischen Chip und werden daher nicht erneut geprüft. Die persönlichen Daten werden aus den Datengruppen der Datei ausgewertet. Lesen Sie den Chip erneut, um ihn vollständig zu prüfen."
+            "value" : "Dieser Eintrag wurde aus einer Datei importiert. Passive Authentication wird auf diesem Gerät anhand der Datengruppen der Datei erneut ausgeführt; ohne vertrauenswürdiges CSCA-Zertifikat kann sie höchstens die Hashes und die SOD-Signatur bestätigen. Ein gespeichertes Ergebnis der Active Authentication wird anhand dieses Ergebnisses neu bewertet; die Challenge selbst erfordert den Chip und wird nicht wiederholt. BAC, PACE und Chip Authentication erfordern den physischen Chip und werden daher nicht erneut geprüft. Die persönlichen Daten werden aus den Datengruppen der Datei ausgewertet. Lesen Sie den Chip erneut, um ihn vollständig zu prüfen."
           }
         },
         "en" : {
@@ -28639,6 +28639,526 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此照片无法在这里显示。"
+          }
+        }
+      }
+    },
+    "Signing Key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signaturschlüssel"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signing Key"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clave de firma"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clé de signature"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "署名鍵"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "서명 키"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khóa ký"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "签名密钥"
+          }
+        }
+      }
+    },
+    "No known weakness found" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine bekannte Schwachstelle gefunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No known weakness found"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha encontrado ninguna debilidad conocida"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune faiblesse connue détectée"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "既知の弱点は見つかりませんでした"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "알려진 취약점이 발견되지 않음"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không phát hiện điểm yếu đã biết"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未发现已知弱点"
+          }
+        }
+      }
+    },
+    "Weak key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schwacher Schlüssel"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weak key"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clave débil"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clé faible"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "脆弱な鍵"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "취약한 키"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khóa yếu"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "弱密钥"
+          }
+        }
+      }
+    },
+    "Not applicable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht zutreffend"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not applicable"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No aplicable"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non applicable"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "対象外"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "해당 없음"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không áp dụng"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不适用"
+          }
+        }
+      }
+    },
+    "Unable to check" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüfung nicht möglich"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to check"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se puede comprobar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérification impossible"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認できません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "확인할 수 없음"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể kiểm tra"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法检测"
+          }
+        }
+      }
+    },
+    "Checks whether the key that signed the chip data has a known weakness." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüft, ob der Schlüssel, mit dem die Chipdaten signiert wurden, eine bekannte Schwachstelle hat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checks whether the key that signed the chip data has a known weakness."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprueba si la clave que firmó los datos del chip tiene alguna debilidad conocida."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifie si la clé qui a signé les données de la puce présente une faiblesse connue."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チップのデータに署名した鍵に既知の弱点がないかを確認します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "칩 데이터에 서명한 키에 알려진 취약점이 있는지 확인합니다."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiểm tra xem khóa đã ký dữ liệu chip có điểm yếu đã biết hay không."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查芯片数据的签名密钥是否有已知弱点。"
+          }
+        }
+      }
+    },
+    "This key can be cracked, so the signature doesn't prove the data is genuine." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Schlüssel lässt sich knacken. Die Signatur beweist daher nicht, dass die Daten echt sind."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This key can be cracked, so the signature doesn't prove the data is genuine."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta clave se puede romper, así que la firma no demuestra que los datos sean auténticos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette clé peut être cassée : la signature ne prouve pas que les données sont authentiques."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この鍵は解読できるため、署名があってもデータが本物とは限りません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 키는 크랙될 수 있어 서명만으로는 데이터가 진짜인지 알 수 없습니다."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khóa này có thể bị phá, nên chữ ký không chứng minh được dữ liệu là thật."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个密钥可以被破解，签名无法证明数据是真的。"
+          }
+        }
+      }
+    },
+    "This key can be cracked, and the issuing country has revoked its certificate." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Schlüssel lässt sich knacken. Der ausstellende Staat hat das Zertifikat widerrufen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This key can be cracked, and the issuing country has revoked its certificate."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta clave se puede romper y el estado emisor ha revocado su certificado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette clé peut être cassée. L’État émetteur a révoqué son certificat."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この鍵は解読可能で、証明書は発行国が失効させています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 키는 크랙될 수 있으며, 발급 국가가 인증서를 폐지했습니다."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khóa này có thể bị phá và quốc gia cấp đã thu hồi chứng chỉ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个密钥可以被破解，签发国已吊销对应的证书。"
+          }
+        }
+      }
+    },
+    "This check covers RSA keys only. The chip data was signed with another type of key." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Prüfung gilt nur für RSA-Schlüssel. Die Chipdaten wurden mit einem anderen Schlüsseltyp signiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This check covers RSA keys only. The chip data was signed with another type of key."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta comprobación solo cubre claves RSA. Los datos del chip se firmaron con otro tipo de clave."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette vérification ne concerne que les clés RSA. Les données de la puce ont été signées avec un autre type de clé."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この項目は RSA 鍵だけを確認します。チップのデータは別の種類の鍵で署名されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 항목은 RSA 키만 확인합니다. 칩 데이터는 다른 유형의 키로 서명되었습니다."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mục này chỉ kiểm tra khóa RSA. Dữ liệu chip được ký bằng loại khóa khác."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只检查 RSA 密钥，这本护照用的是其他类型。"
+          }
+        }
+      }
+    },
+    "The Document Signer certificate is missing or can't be parsed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Document-Signer-Zertifikat fehlt oder kann nicht ausgewertet werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Document Signer certificate is missing or can't be parsed."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El certificado del firmante del documento falta o no se puede analizar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le certificat Document Signer est absent ou ne peut pas être analysé."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文書署名者証明書がないか、解析できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "문서 서명자 인증서가 없거나 파싱할 수 없습니다."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chứng chỉ Document Signer bị thiếu hoặc không thể phân tích."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缺少文档签名者证书，或证书无法解析。"
           }
         }
       }
