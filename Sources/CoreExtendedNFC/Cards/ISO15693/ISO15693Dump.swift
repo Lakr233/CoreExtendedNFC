@@ -18,4 +18,8 @@ public extension ISO15693Reader {
     /// Highest block count reachable with READ / WRITE SINGLE BLOCK, whose block
     /// number is one byte (ISO/IEC 15693-3 §10.4.1).
     static let singleByteAddressableBlocks = 256
+
+    /// Error 15h, "the specified block is read-protected" (ST25TV02K and ST25DV data
+    /// sheets, Read Single Block).
+    static let readProtectedError = NFCError.iso15693Error(code: 0x15)
 }

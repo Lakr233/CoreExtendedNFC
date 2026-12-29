@@ -343,8 +343,8 @@ public extension CoreExtendedNFC {
         guard let iso15693Transport = transport as? any ISO15693TagTransporting else {
             throw NFCError.unsupportedOperation("ISO 15693 dump requires an ISO 15693 transport")
         }
-        // Blocks above 255 are read with the extended commands; a tag that rejects
-        // them is dumped up to block 255 and the truncation is recorded as a fact.
+        // Blocks above 255 are read with the extended commands; a tag that rejects them
+        // is dumped up to block 255. Missing blocks are recorded as a fact.
         return try await ISO15693Reader(transport: iso15693Transport).readAllBlocks(info: info)
     }
 

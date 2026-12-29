@@ -48,9 +48,11 @@ open class ISO15693Reader: @unchecked Sendable {
     ///
     /// Blocks 0-255 use READ SINGLE BLOCK; blocks from 256 on use EXTENDED READ
     /// SINGLE BLOCK (ISO/IEC 15693-3 command 30h, 2-byte block number). When the
-    /// tag or transport rejects the extended command, the dump stops there: it is
-    /// marked ``CardCapability/partiallyReadable`` and a "Blocks Read" fact
-    /// records how many blocks were read.
+    /// tag or transport rejects the extended command at block 256, the dump stops there.
+    /// A block the tag refuses, such as a read-protected one (error 15h on ST25TV and
+    /// ST25DV), is left out. In both cases the dump is marked
+    /// ``CardCapability/partiallyReadable`` and a "Blocks Read" fact records how many
+    /// blocks were read.
     ///
     /// Lock flags come from Get Multiple Block Security Status for blocks 0-255;
     /// blocks above 255 are reported unlocked.
@@ -59,7 +61,8 @@ open class ISO15693Reader: @unchecked Sendable {
     ///   generic ISO 15693 ``CardInfo`` is built from the transport's UID and IC
     ///   manufacturer code.
     /// - Throws: ``NFCError/unsupportedOperation(_:)`` when the tag does not
-    ///   report its memory size, and transport errors from the mandatory reads.
+    ///   report its memory size, session loss, and the tag's error when it refuses
+    ///   every block.
     open func readAllBlocks(info: CardInfo? = nil) async throws -> MemoryDump {
         let systemInfo = try await getSystemInfo()
         guard systemInfo.blockCount > 0, systemInfo.blockSize > 0 else {
@@ -82,38 +85,39 @@ open class ISO15693Reader: @unchecked Sendable {
         }
 
         var blocks: [MemoryDump.Block] = []
-        for blockNumber in 0 ..< singleByteBlocks {
+        var readError: (any Error)?
+        var missingBlocksReason = "the tag refused the others"
+        for blockNumber in 0 ..< systemInfo.blockCount {
             try Task.checkCancellation()
-            let data = try await transport.readBlock(UInt8(blockNumber))
-            blocks.append(.init(
-                number: blockNumber,
-                data: Data(data.prefix(systemInfo.blockSize)),
-                locked: lockStatuses.indices.contains(blockNumber) ? lockStatuses[blockNumber] : false
-            ))
-        }
-
-        var rejectedExtendedBlock: Int?
-        for blockNumber in singleByteBlocks ..< systemInfo.blockCount {
-            try Task.checkCancellation()
-            guard let data = try await extendedReadIfSupported(blockNumber) else {
-                rejectedExtendedBlock = blockNumber
-                break
+            let isFirstExtendedRead = blockNumber == Self.singleByteAddressableBlocks
+            do {
+                let data = try await readBlock(at: blockNumber)
+                blocks.append(.init(
+                    number: blockNumber,
+                    data: Data(data.prefix(systemInfo.blockSize)),
+                    locked: lockStatuses.indices.contains(blockNumber) ? lockStatuses[blockNumber] : false
+                ))
+            } catch where !isSessionTerminating(error) || (isFirstExtendedRead && isMissingTagResponse(error)) {
+                // The extended commands are optional, and a tag without them may stay
+                // silent. A read-protected block shows that the tag knows them.
+                if isFirstExtendedRead, (error as? NFCError) != Self.readProtectedError {
+                    missingBlocksReason = "the tag rejected extended addressing at block \(blockNumber)"
+                    break
+                }
+                readError = readError ?? error
             }
-            blocks.append(.init(number: blockNumber, data: Data(data.prefix(systemInfo.blockSize))))
         }
+        if blocks.isEmpty, let readError { throw readError }
 
-        let ndefMessage = NDEFTagMapping.extractType5Message(from: blocks)
+        // An NDEF message cannot be put together across a missing block.
+        let leadingBlocks = blocks.enumerated().prefix { $0.offset == $0.element.number }.map(\.element)
+        let ndefMessage = NDEFTagMapping.extractType5Message(from: leadingBlocks)
         let cardInfo = info ?? CardInfo(
             type: .iso15693_generic,
             uid: transport.identifier,
             icManufacturer: transport.icManufacturerCode
         )
-        let truncationFact: MemoryDump.Fact? = rejectedExtendedBlock.map { block in
-            .init(
-                key: "Blocks Read",
-                value: "\(blocks.count) of \(systemInfo.blockCount) (the tag rejected extended addressing at block \(block))"
-            )
-        }
+        let isComplete = blocks.count == systemInfo.blockCount
 
         return MemoryDump(
             cardInfo: cardInfo,
@@ -122,13 +126,16 @@ open class ISO15693Reader: @unchecked Sendable {
             facts: [
                 .init(key: "Block Size", value: "\(systemInfo.blockSize) bytes"),
                 .init(key: "Blocks", value: "\(systemInfo.blockCount)"),
-                truncationFact,
+                isComplete ? nil : .init(
+                    key: "Blocks Read",
+                    value: "\(blocks.count) of \(systemInfo.blockCount) (\(missingBlocksReason))"
+                ),
                 systemInfo.dsfid.map { .init(key: "DSFID", value: String(format: "0x%02X", $0), monospaced: true) },
                 systemInfo.afi.map { .init(key: "AFI", value: String(format: "0x%02X", $0), monospaced: true) },
                 systemInfo.icReference.map { .init(key: "IC Reference", value: String(format: "0x%02X", $0), monospaced: true) },
                 ndefMessage.map { .init(key: "NDEF Bytes", value: "\($0.count)") },
             ].compactMap(\.self),
-            capabilities: rejectedExtendedBlock == nil ? [.readable] : [.partiallyReadable]
+            capabilities: isComplete ? [.readable] : [.partiallyReadable]
         )
     }
 

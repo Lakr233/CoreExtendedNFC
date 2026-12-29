@@ -346,6 +346,74 @@ struct ISO15693Tests {
         ])
     }
 
+    // MARK: Read-protected blocks
+
+    // ST25TV02K / ST25DV data sheets, Read Single Block: error 15h, "the specified
+    // block is read-protected", for a block of an area whose password was not given.
+    @Test
+    func `Dump keeps the readable blocks around a read-protected area`() async throws {
+        let message = NDEFMessage.uri("https://a.b")
+        let transport = MemoryISO15693Transport(blockCount: 16, supportsExtended: false)
+        try await CoreExtendedNFC.writeNDEF(
+            message,
+            info: CardInfo(type: .iso15693_generic, uid: transport.identifier),
+            transport: transport.formatted()
+        )
+        transport.protectedBlocks = Set(8 ..< 12)
+
+        let dump = try await ISO15693Reader(transport: transport).readAllBlocks() // before: iso15693Error(15h)
+
+        #expect(dump.blocks.map(\.number) == Array(0 ..< 8) + Array(12 ..< 16))
+        #expect(dump.ndefMessage == message.data)
+        #expect(dump.facts.contains { $0.key == "Blocks" && $0.value == "16" })
+        #expect(dump.facts.contains { $0.key == "Blocks Read" && $0.value.hasPrefix("12 of 16") })
+        #expect(dump.capabilities == [.partiallyReadable])
+    }
+
+    @Test
+    func `Read-protected blocks above 255 are left out like the others`() async throws {
+        let transport = Self.largeTag(extended: true)
+        transport.protectedBlocks = Set(256 ..< 280)
+
+        let dump = try await ISO15693Reader(transport: transport).readAllBlocks()
+
+        #expect(dump.blocks.map(\.number) == Array(0 ..< 256) + Array(280 ..< 300))
+        #expect(dump.capabilities == [.partiallyReadable])
+    }
+
+    @Test
+    func `NDEF message is not joined across a read-protected block`() async throws {
+        let transport = MemoryISO15693Transport(blockCount: 16, supportsExtended: false).formatted()
+        transport.memory[1] = Data([0x03, 0x08, 0xD1, 0x01])
+        transport.memory[3] = Data([0x01, 0x02, 0x03, 0x04])
+        transport.protectedBlocks = [2]
+
+        let dump = try await ISO15693Reader(transport: transport).readAllBlocks()
+
+        #expect(dump.blocks.count == 15)
+        #expect(dump.ndefMessage == nil)
+    }
+
+    @Test
+    func `Dump of a tag whose blocks are all read-protected reports the tag error`() async {
+        let transport = MemoryISO15693Transport(blockCount: 16, supportsExtended: false)
+        transport.protectedBlocks = Set(0 ..< 16)
+
+        await #expect(throws: NFCError.iso15693Error(code: 0x15)) {
+            _ = try await ISO15693Reader(transport: transport).readAllBlocks()
+        }
+    }
+
+    @Test(arguments: [5, 270])
+    func `Dump fails when the tag is lost part-way`(block: Int) async {
+        let transport = Self.largeTag(extended: true)
+        transport.lostAtBlock = block
+
+        await #expect(throws: NFCError.tagConnectionLost) {
+            _ = try await ISO15693Reader(transport: transport).readAllBlocks()
+        }
+    }
+
     // MARK: Extended Get System Information (3Bh)
 
     /// 3Bh response payload (after the response flags) of an ST25DV64K-like tag:
@@ -592,10 +660,20 @@ private final class MemoryISO15693Transport: ISO15693TagTransporting, @unchecked
     /// `nil` answers with ISO 15693 error 01h (command not supported).
     var extendedSystemInfo: Data?
     var extendedSystemInfoRequests: [UInt8] = []
+    /// Blocks answered with error 15h (read-protected).
+    var protectedBlocks: Set<Int> = []
+    /// Reading this block fails as if the tag had left the field.
+    var lostAtBlock: Int?
 
     init(blockCount: Int, supportsExtended: Bool) {
         self.blockCount = blockCount
         self.supportsExtended = supportsExtended
+    }
+
+    /// Writes a CC for the whole memory and returns the tag.
+    func formatted() -> MemoryISO15693Transport {
+        memory[0] = Data([0xE1, 0x40, UInt8((blockCount * 4 - 4) / 8), 0x00])
+        return self
     }
 
     func extendedGetSystemInfo(infoFlags: UInt8) async throws -> Data {
@@ -612,12 +690,14 @@ private final class MemoryISO15693Transport: ISO15693TagTransporting, @unchecked
         throw NFCError.unsupportedOperation("unused")
     }
 
-    private func block(_ number: Int) -> Data {
-        memory[number] ?? Data(count: 4)
+    private func block(_ number: Int) throws -> Data {
+        if number == lostAtBlock { throw NFCError.tagConnectionLost }
+        if protectedBlocks.contains(number) { throw NFCError.iso15693Error(code: 0x15) }
+        return memory[number] ?? Data(count: 4)
     }
 
     func readBlock(_ number: UInt8) async throws -> Data {
-        block(Int(number))
+        try block(Int(number))
     }
 
     func writeBlock(_ number: UInt8, data: Data) async throws {
@@ -630,7 +710,7 @@ private final class MemoryISO15693Transport: ISO15693TagTransporting, @unchecked
         guard supportsExtended else { throw NFCError.invalidResponse(Data([0x01, 0x01])) }
         guard Int(number) < blockCount else { throw NFCError.invalidResponse(Data([0x01, 0x10])) }
         extendedReads.append(Int(number))
-        return block(Int(number))
+        return try block(Int(number))
     }
 
     func extendedWriteBlock(_ number: UInt16, data: Data) async throws {
