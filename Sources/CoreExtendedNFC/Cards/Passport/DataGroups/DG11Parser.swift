@@ -9,9 +9,9 @@ import Foundation
 ///
 /// Tags within DG11:
 /// - 0x5F0E: Full Name
-/// - 0x5F0F: Other Name(s)
+/// - 0x5F0F: Other Name(s), inside 0xA0 or directly; several names are joined with a line break
 /// - 0x5F10: Personal Number
-/// - 0x5F2B: Full Date of Birth (YYYYMMDD)
+/// - 0x5F2B: Full Date of Birth (YYYYMMDD, as text or BCD)
 /// - 0x5F11: Place of Birth
 /// - 0x5F42: Address
 /// - 0x5F12: Telephone
@@ -49,12 +49,29 @@ public enum DG11Parser {
 
         for (tag, key) in tagMapping {
             if let node = children.first(where: { $0.tag == tag }) {
-                if let str = String(data: node.value, encoding: .utf8) {
+                if let str = tag == 0x5F2B ? dateString(node.value) : String(data: node.value, encoding: .utf8) {
                     result[key] = str
                 }
             }
         }
 
+        // ICAO 9303-10 §4.7.11 nests other names in A0, after their number.
+        if result["otherNames"] == nil, let otherNames = try? children.first(where: { $0.tag == 0xA0 })?.children() {
+            let names = otherNames.filter { $0.tag == 0x5F0F }.compactMap { String(data: $0.value, encoding: .utf8) }
+            if !names.isEmpty {
+                result["otherNames"] = names.joined(separator: "\n")
+            }
+        }
+
         return result
+    }
+
+    /// Digits of a DG11 or DG12 date. ICAO 9303-10 stores them as text (`YYYYMMDD`, or
+    /// `YYYYMMDDhhmmss` with a time); some issuers store them as 4 or 7 bytes of BCD.
+    public static func dateString(_ value: Data) -> String? {
+        if [4, 7].contains(value.count), value.allSatisfy({ $0 >> 4 <= 9 && $0 & 0x0F <= 9 }) {
+            return value.map { String(format: "%02X", $0) }.joined()
+        }
+        return String(data: value, encoding: .utf8)
     }
 }

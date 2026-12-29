@@ -18,6 +18,16 @@ public extension CommandAPDU {
         )
     }
 
+    /// SELECT the Master File without a data field, the form of ICAO 9303-10 §3.6.1.1.
+    static func selectMasterFileWithoutData() -> CommandAPDU {
+        CommandAPDU(
+            cla: 0x00,
+            ins: 0xA4,
+            p1: 0x00,
+            p2: 0x0C
+        )
+    }
+
     /// SELECT the eMRTD application.
     /// AID: A0 00 00 02 47 10 01 (ICAO LDS1 eMRTD Application)
     static func selectPassportApplication() -> CommandAPDU {

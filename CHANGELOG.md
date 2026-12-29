@@ -61,6 +61,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - China: id-data (`1.2.840.113549.1.7.1`) as eContentType. The signed contentType attribute must still have the same value. New: `SODParser.idDataOID`, `SODParser.eContentTypeOIDs`.
   - New Zealand: indefinite lengths in the CMS structure. New: `ASN1Parser.replacingIndefiniteLengths(in:)`.
   - Malaysia: a SignerInfo that lists the attributes of the issuer in another order than the certificate. The certificate is used only when it is the only one embedded and has the same attributes and serial number.
+- **Passport:** PACE is tried on chips that refuse SELECT MF with `3F00`. The reader then sends SELECT MF without data (new: `CommandAPDU.selectMasterFileWithoutData()`) and selects EF.CardAccess even when both are refused.
+- **Passport:** Active Authentication accepts a signature returned with the status word 6282 and an ECDSA signature in DER encoding, and reads DG14 for the signature algorithm of an ECDSA key when EF.COM or EF.SOD lists it.
+- **Passport:** `MRZKeyGenerator.computeMRZKey` leaves out characters of the document number that the MRZ cannot contain, such as spaces, hyphens and dots.
+- **Passport:** DG11 other names are found inside tag `A0` (several names are joined with a line break), and DG11 and DG12 dates stored as BCD are returned as digits.
+- **Passport:** bytes after the codestream of a JPEG 2000 face image, which can keep iOS from decoding it, are cut off.
 
 ## [2.1.0] - 2026-10-17
 

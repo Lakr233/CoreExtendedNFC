@@ -537,6 +537,8 @@ final class SimulatedBACChip: NFCTagTransport, @unchecked Sendable {
     /// With `endSessionAfterPlainError`: answer keyless protected commands with a plain
     /// 6982 instead of 6988, as some strict chips do.
     var plain6982WithoutSession = false
+    /// Answer to INTERNAL AUTHENTICATE over the challenge; `nil` refuses it with 6D00.
+    var internalAuthenticate: ((Data) throws -> (Data, UInt16))?
     /// INS of every protected command received, in order.
     private(set) var protectedINS: [UInt8] = []
     private(set) var oddReadBinaryCount = 0
@@ -660,6 +662,8 @@ final class SimulatedBACChip: NFCTagTransport, @unchecked Sendable {
             let content = expected - 2 < 0x80 ? expected - 2 : expected - 3
             let (chunk, status) = read(offset: offset, length: content)
             (data, sw) = (status == 0x9000 ? ASN1Parser.encodeTLV(tag: 0x53, value: chunk) : Data(), status)
+        case 0x88 where internalAuthenticate != nil:
+            (data, sw) = try internalAuthenticate?(commandData) ?? (Data(), 0x6D00)
         default:
             (data, sw) = (Data(), 0x6D00)
         }

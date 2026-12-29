@@ -9,10 +9,10 @@ import Foundation
 ///
 /// Tags within DG12:
 /// - 0x5F19: Issuing Authority
-/// - 0x5F26: Date of Issue (YYYYMMDD)
+/// - 0x5F26: Date of Issue (YYYYMMDD, as text or BCD)
 /// - 0x5F1B: Endorsements/Observations
 /// - 0x5F1C: Tax/Exit Requirements
-/// - 0x5F55: Date of Personalization (YYYYMMDD)
+/// - 0x5F55: Date and Time of Personalization (YYYYMMDDhhmmss, as text or BCD)
 /// - 0x5F56: Serial Number of Personalization Device
 public enum DG12Parser {
     public static let tagMapping: [(UInt, String)] = [
@@ -36,7 +36,8 @@ public enum DG12Parser {
 
         for (tag, key) in tagMapping {
             if let node = children.first(where: { $0.tag == tag }) {
-                if let str = String(data: node.value, encoding: .utf8) {
+                let isDate = tag == 0x5F26 || tag == 0x5F55
+                if let str = isDate ? DG11Parser.dateString(node.value) : String(data: node.value, encoding: .utf8) {
                     result[key] = str
                 }
             }
