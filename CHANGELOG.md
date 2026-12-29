@@ -34,7 +34,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Example app:** the security report says "Signature valid, issuer not verified", "Hashes match, issuer not verified" and "Not re-verified" instead of three longer texts.
 - `CardInfoRefiner.detectByProbing(transport:)` is now `async throws`; direct callers need `try`.
 - **Passport:** the images DG2, DG5 and DG7 are read after the other data groups, so a photo that breaks off does not cost them.
-- **Passport:** a tag lost for good after DG1 was read gives a partial model with the missing groups as `notRead`, when the transport comes from an `NFCSessionManager` scan. It used to throw `tagConnectionLost`.
+- **Passport:** a tag or NFC session lost after DG1 was read (session timeout included) gives a partial model with the missing groups as `notRead`, for transports that conform to `ReconnectableTransport`. It used to throw. A cancel still does.
+- **Passport:** the Active Authentication stage is `pending` when the tag or the session was lost before the chip answered. A chip that refuses it or drops secure messaging still makes it `failed`.
 
 ### Fixed
 
@@ -71,7 +72,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Passport:** DG11 other names are found inside tag `A0` (several names are joined with a line break), and DG11 and DG12 dates stored as BCD are returned as digits.
 - **Passport:** bytes after the codestream of a JPEG 2000 face image, which can keep iOS from decoding it, are cut off.
 - **Passport:** a photo that breaks off partway is read to the end. When the connection fails or the chip ends secure messaging in the middle of a file, the reader connects to the tag again in the same NFC session, repeats PACE or BAC, checks that it is the same chip and goes on where it stopped, in smaller pieces. Until now the photo was left out and the passport saved without it. Not yet confirmed on a real passport.
-  - At most twice for one file and four times for one passport; then only that file is `notRead`. A cancel and an ended NFC session are not retried.
+  - At most twice for one file and four times for one passport; then only that file is `notRead`. An ended NFC session is not retried; what was read is kept.
   - New: `ReconnectableTransport`, which `ISO7816Transport` implements; `DataGroupReadSession.continueReading(over:)` and `recordFailure(_:for:endsSecureMessaging:)`.
   - The log says at the info and error levels how each file was read and where it stopped, with the CoreNFC error code.
 - **Passport:** chips that refuse READ BINARY with 160 bytes are asked for 96 and 64 bytes, chips that refuse `B1` for files over 32 KB for the rest with one long `B0`, and bytes sent after the end of a file are ignored. Each of these cost the whole data group before.

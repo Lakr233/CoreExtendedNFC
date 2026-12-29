@@ -136,19 +136,23 @@ struct PassportPhotoReadTests {
         #expect(transport.reconnectCount == PassportReadRecovery.maxPerFile + 1)
     }
 
-    @Test
-    func `Reconnections are limited for the whole passport`() async throws {
+    /// A lost tag leaves Active Authentication open; a chip that drops its keys at DG15 fails it.
+    @Test(arguments: [(BreakingTransport.Failure.connectionLost, PassportSecurityStageStatus.pending), (.secureMessagingStatus, .failed)])
+    func `Reconnections are limited for the whole passport`(
+        failure: BreakingTransport.Failure,
+        activeAuthentication: PassportSecurityStageStatus
+    ) async throws {
         let document = Self.document()
         let transport = BreakingTransport(document.chip)
         transport.failure = { read in
-            [DataGroupId.dg2.fileID, DataGroupId.dg15.fileID].contains(read.file) ? .connectionLost : nil
+            [DataGroupId.dg2.fileID, DataGroupId.dg15.fileID].contains(read.file) ? failure : nil
         }
 
         let model = try await Self.read(transport)
 
         #expect(model.rawDataGroups == document.files.filter { [.com, .sod, .dg1].contains($0.key) })
         #expect(transport.reconnectCount == PassportReadRecovery.maxPerPassport)
-        #expect(model.securityReport.activeAuthentication.status == .failed)
+        #expect(model.securityReport.activeAuthentication.status == activeAuthentication)
     }
 
     @Test
@@ -160,10 +164,88 @@ struct PassportPhotoReadTests {
         #expect(!transport.reads.contains { $0.file == DataGroupId.dg2.fileID })
     }
 
-    // MARK: - Never connected again
+    // MARK: - Reader session ended
 
-    @Test(arguments: [NFCError.userCanceled, .sessionTimeout, .sessionInvalidated("103"), .sessionInvalidatedByCaller])
-    func `A cancelled or ended reader session is not retried`(error: NFCError) async {
+    @Test(arguments: [NFCError.sessionTimeout, .sessionInvalidated("103"), .systemBusy], [DataGroupId.dg2, .dg14, .dg15])
+    func `An ended reader session keeps what was read`(error: NFCError, file: DataGroupId) async throws {
+        let document = Self.document()
+        let transport = BreakingTransport(document.chip)
+        var commandCount = 0
+        transport.failure = { read in
+            guard read.file == file.fileID, file != .dg2 || read.offset > 4000 else { return nil }
+            commandCount = transport.commandCount
+            return .other(error)
+        }
+
+        let model = try await PassportReader(transport: transport).readPassport(
+            mrzKey: Self.mrzKey, dataGroups: [.com, .sod, .dg1, .dg14, .dg15, .dg2]
+        )
+
+        let order: [DataGroupId] = [.com, .sod, .dg1, .dg14, .dg15, .dg2]
+        let missing = try order[#require(order.firstIndex(of: file))...]
+        #expect(model.rawDataGroups == document.files.filter { !missing.contains($0.key) })
+        for dgId in missing {
+            #expect(model.dataGroupReadStatus?[dgId]?.state == .notRead)
+            #expect(model.dataGroupReadStatus?[dgId]?.detail.contains(error.localizedDescription) == true)
+        }
+        #expect(model.activeAuthResult == nil)
+        #expect(model.securityReport.activeAuthentication.status == .pending)
+        #expect(transport.commandCount == commandCount, "nothing is sent after the session ended")
+        #expect(transport.reconnectCount == 0)
+    }
+
+    @Test(arguments: [NFCError.sessionTimeout, .tagConnectionLost, .invalidResponse(Data())])
+    func `A connection lost in Active Authentication costs only its result`(error: NFCError) async throws {
+        let document = Self.document()
+        document.chip.internalAuthenticate = { _ in throw error }
+        let transport = BreakingTransport(document.chip)
+
+        let model = try await Self.read(transport)
+
+        #expect(model.rawDataGroups == document.files)
+        #expect(model.faceImageData == Self.jpeg(9000))
+        #expect(model.activeAuthResult == nil)
+        #expect(model.securityReport.activeAuthentication.status == .pending)
+        #expect(transport.reconnectCount == 0)
+    }
+
+    @Test
+    func `A cancel in Active Authentication ends the read`() async {
+        let document = Self.document()
+        document.chip.internalAuthenticate = { _ in throw NFCError.userCanceled }
+        await #expect(throws: NFCError.userCanceled) { _ = try await Self.read(BreakingTransport(document.chip)) }
+    }
+
+    @Test(arguments: [DataGroupId.sod, .dg1])
+    func `A reader session that ends before DG1 was read fails with its own error`(file: DataGroupId) async {
+        let transport = BreakingTransport(Self.document().chip)
+        transport.failure = { read in
+            // An earlier file that failed for another reason is not reported instead.
+            if read.file == DataGroupId.com.fileID { return .other(.dataGroupParseFailed("EF.COM")) }
+            return read.file == file.fileID ? .other(.sessionTimeout) : nil
+        }
+
+        await #expect(throws: NFCError.sessionTimeout) { _ = try await Self.read(transport) }
+    }
+
+    @Test
+    func `Without DG1 requested, an ended reader session keeps what was read, if anything`() async throws {
+        let document = Self.document()
+        let transport = BreakingTransport(document.chip)
+        transport.failure = { $0.file == DataGroupId.dg2.fileID && $0.offset > 4000 ? .other(.sessionTimeout) : nil }
+        let reader = PassportReader(transport: transport)
+
+        let model = try await reader.readPassport(mrzKey: Self.mrzKey, dataGroups: [.sod, .dg2], performActiveAuth: false)
+        #expect(model.rawDataGroups == document.files.filter { $0.key == .sod })
+
+        transport.reset()
+        await #expect(throws: NFCError.sessionTimeout) {
+            _ = try await reader.readPassport(mrzKey: Self.mrzKey, dataGroups: [.dg2], performActiveAuth: false)
+        }
+    }
+
+    @Test(arguments: [NFCError.userCanceled, .sessionInvalidatedByCaller])
+    func `A cancelled reader session ends the read`(error: NFCError) async {
         let transport = BreakingTransport(Self.document().chip)
         transport.failure = { $0.file == DataGroupId.dg2.fileID && $0.offset > 4000 ? .other(error) : nil }
 
@@ -198,11 +280,10 @@ struct PassportPhotoReadTests {
         #expect(transport.reconnectCount == 1, "the reader session is over")
     }
 
-    @Test
-    func `A transport that cannot connect again reports a lost tag as before`() async {
-        let chip = Self.document().chip
-        let transport = MockLosingTransport(chip)
-        await #expect(throws: NFCError.tagConnectionLost) { _ = try await Self.read(transport) }
+    @Test(arguments: [NFCError.tagConnectionLost, .sessionTimeout])
+    func `A transport that cannot connect again reports a loss as before`(error: NFCError) async {
+        let transport = MockLosingTransport(Self.document().chip, error: error)
+        await #expect(throws: error) { _ = try await Self.read(transport) }
     }
 
     // MARK: - Another chip
@@ -537,6 +618,7 @@ final class BreakingTransport: ReconnectableTransport, @unchecked Sendable {
     var reconnectError: NFCError?
     private(set) var reads: [Read] = []
     private(set) var reconnectCount = 0
+    private(set) var commandCount = 0
     private var chip: SimulatedBACChip
     private var isLinkUp = true
 
@@ -570,6 +652,7 @@ final class BreakingTransport: ReconnectableTransport, @unchecked Sendable {
     }
 
     func sendAPDU(_ apdu: CommandAPDU) async throws -> ResponseAPDU {
+        commandCount += 1
         guard isLinkUp else { throw NFCError.tagConnectionLost }
         guard apdu.cla == 0x0C, apdu.ins & 0xFE == 0xB0, let file = chip.selectedFileIDs.last else {
             return try await chip.sendAPDU(apdu)
@@ -609,9 +692,9 @@ private final class MockLosingTransport: NFCTagTransport, @unchecked Sendable {
     let identifier = Data([0x08, 0x01, 0x02, 0x03])
     private let inner: BreakingTransport
 
-    init(_ chip: SimulatedBACChip) {
+    init(_ chip: SimulatedBACChip, error: NFCError) {
         inner = BreakingTransport(chip)
-        inner.failure = { $0.file == DataGroupId.dg2.fileID && $0.offset > 4000 ? .connectionLost : nil }
+        inner.failure = { $0.file == DataGroupId.dg2.fileID && $0.offset > 4000 ? .other(error) : nil }
     }
 
     func send(_ data: Data) async throws -> Data {

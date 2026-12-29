@@ -227,7 +227,8 @@ open class PassportReader: @unchecked Sendable {
         //
         // Once DG15 is present, anything short of a valid signature is a failed stage,
         // never a skipped one: a clone without the AA private key can refuse INTERNAL
-        // AUTHENTICATE (or drop secure messaging) at will.
+        // AUTHENTICATE (or drop secure messaging) at will. Only a lost tag or reader
+        // session leaves the stage open.
         var activeAuthResult: ActiveAuthenticationResult?
         var activeAuthFailure: String?
         let activeAuthPublicKey = session.rawDataGroups[.dg15].flatMap { try? DG15Parser.parse($0) }
@@ -261,8 +262,9 @@ open class PassportReader: @unchecked Sendable {
                         securityInfos: session.rawDataGroups[.dg14].flatMap { try? DG14Parser.parse($0) },
                         transport: session.transport
                     )
+                } catch where recovery.isLoss(error) {
+                    try recovery.stop(after: error, in: &session)
                 } catch {
-                    if isSessionTerminating(error) { throw error }
                     if case let NFCError.unexpectedStatusWord(sw1, sw2) = error {
                         // A plain status word to INTERNAL AUTHENTICATE is a refusal: a genuine
                         // chip with DG15 signs the challenge.
@@ -303,11 +305,12 @@ open class PassportReader: @unchecked Sendable {
 
         // A read that could not deliver anything, or not the mandatory DG1 when it was
         // requested, is a failed read, not a partial one.
-        if let failure = session.firstFailure, session.rawDataGroups.isEmpty {
+        let failure = recovery.loss ?? session.firstFailure
+        if let failure, session.rawDataGroups.isEmpty {
             throw failure
         }
         if readOrder.contains(.dg1), session.rawDataGroups[.dg1] == nil {
-            throw session.firstFailure ?? NFCError.dataGroupNotAvailable(
+            throw failure ?? NFCError.dataGroupNotAvailable(
                 "DG1 (MRZ) was requested but not read: \(session.status[.dg1]?.detail ?? "not selected")"
             )
         }
@@ -324,7 +327,22 @@ open class PassportReader: @unchecked Sendable {
             dataGroupReadStatus: session.status
         )
 
-        let activeAuthenticationStage: PassportSecurityStageResult = if performActiveAuth, let activeAuthFailure {
+        // Whether the tag or the reader session was lost before Active Authentication had its
+        // answer. That says nothing about the chip, unlike a DG15 the chip does not return.
+        let hasLostActiveAuth = switch session.status[.dg15]?.state {
+        case _ where recovery.loss == nil || activeAuthResult != nil: false
+        case .read: activeAuthPublicKey != nil
+        case .notRead: true
+        case nil: session.isListed(.dg15) != false
+        case .failed, .unavailable, .notPresent: false
+        }
+        let activeAuthenticationStage: PassportSecurityStageResult = if performActiveAuth, hasLostActiveAuth {
+            PassportSecurityStageResult(
+                status: .pending,
+                detail: "Active Authentication was not completed because the connection to the chip was lost "
+                    + "(\(recovery.loss?.localizedDescription ?? "")). The chip's authenticity is unproven."
+            )
+        } else if performActiveAuth, let activeAuthFailure {
             PassportSecurityStageResult(status: .failed, detail: activeAuthFailure)
         } else {
             Self.activeAuthenticationStage(

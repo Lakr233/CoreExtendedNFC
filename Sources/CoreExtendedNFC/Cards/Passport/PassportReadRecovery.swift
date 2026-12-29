@@ -6,7 +6,8 @@ import Foundation
 /// Any failed exchange ends secure messaging, and so does a chip that answers 6987/6988. When
 /// the transport is a ``ReconnectableTransport``, the tag is then connected again, PACE or BAC
 /// is repeated, the chip is checked to be the same one, and the file goes on at the offset
-/// where it stopped, in smaller pieces. An ended reader session and a cancel are never retried.
+/// where it stopped, in smaller pieces. An ended reader session is not retried, but what was
+/// read so far is kept. A cancel ends the whole read.
 struct PassportReadRecovery {
     /// Reconnections for one file. After that the file is given up and the next one is read.
     static let maxPerFile = 2
@@ -22,11 +23,14 @@ struct PassportReadRecovery {
     let onProgress: (@Sendable (String) -> Void)?
     private(set) var remaining = maxPerPassport
     private var hasJustFailed = false
+    /// Why the chip can no longer be reached: the tag or the reader session was lost, the chip
+    /// itself refused nothing. `nil` again once the tag is connected.
+    private(set) var loss: (any Error)?
 
     /// Read `dgId` into `session`, connecting again when it stops partway.
     ///
-    /// - Throws: a cancel, an ended reader session, a lost tag that cannot be connected again,
-    ///   or the error that cost DG1, which every passport read needs.
+    /// - Throws: a cancel, a lost tag or reader session when the transport is not a
+    ///   ``ReconnectableTransport``, or the error of a DG1 that keeps breaking off.
     mutating func read(
         _ dgId: DataGroupId,
         message: String,
@@ -51,7 +55,12 @@ struct PassportReadRecovery {
 
             logFailure(dgId, failure, progress: progress.withLock { $0 })
             guard await isRecoverable(failure, progress: progress, session: session) else {
-                try await session.read(dgId) { throw failure }
+                if isSessionTerminating(failure) {
+                    try stop(after: failure, in: &session)
+                    await session.recordFailure(failure, for: dgId, endsSecureMessaging: true)
+                } else {
+                    try await session.read(dgId) { throw failure }
+                }
                 return
             }
 
@@ -66,6 +75,7 @@ struct PassportReadRecovery {
             guard isConnected else {
                 if dgId == .dg1 { throw failure }
                 NFCLog.error("\(dgId.name): given up after \(attempts) reconnections", source: "Passport")
+                if loss == nil, isLoss(failure) { loss = failure }
                 await session.recordFailure(failure, for: dgId, endsSecureMessaging: true)
                 return
             }
@@ -77,6 +87,25 @@ struct PassportReadRecovery {
     mutating func reconnectIfEnded(_ session: inout DataGroupReadSession) async throws {
         guard session.secureMessagingEnded != nil else { return }
         _ = try await reconnect(&session, progress: nil)
+    }
+
+    /// Whether `error` means that the tag or the reader session was lost, or that the read was
+    /// cancelled, and not that the chip refused something.
+    func isLoss(_ error: any Error) -> Bool {
+        // CoreNFC 102 is mapped to `invalidResponse`.
+        if reader.transport is any ReconnectableTransport, case NFCError.invalidResponse = error { return true }
+        return isSessionTerminating(error)
+    }
+
+    /// Send nothing more after `error`, a loss, and keep what was read so far.
+    ///
+    /// - Throws: `error` when it is a cancel or the transport is not a ``ReconnectableTransport``.
+    mutating func stop(after error: any Error, in session: inout DataGroupReadSession) throws {
+        guard reader.transport is any ReconnectableTransport, !error.isNFCCancellation else { throw error }
+        NFCLog.error("Reading ended early: \(error.localizedDescription), \(elapsed)", source: "Passport")
+        loss = error
+        remaining = 0
+        session.markSecureMessagingEnded(error.localizedDescription)
     }
 
     /// Whether `failure` ended secure messaging or lost the tag while the reader session may
@@ -123,11 +152,13 @@ struct PassportReadRecovery {
             }
             session.continueReading(over: secured)
             hasJustFailed = false
+            loss = nil
             NFCLog.info("Connected to the same chip again, \(elapsed)", source: "Passport")
             return true
         } catch {
             if error.isNFCCancellation { throw error }
             NFCLog.error("Connecting again failed: \(error.localizedDescription), \(elapsed)", source: "Passport")
+            if isLoss(error) { loss = error }
             // The reader session is over; what was read so far is kept.
             if isSessionTerminating(error), !isMissingTagResponse(error) { remaining = 0 }
             return false

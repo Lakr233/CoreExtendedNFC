@@ -166,8 +166,6 @@ class PassportDetailViewController: StackScrollController, PrivacySensitiveScree
             addInfoRow(
                 icon: "exclamationmark.triangle",
                 title: DataGroupId.dg2.name,
-                description: String(localized: "Data groups listed by the chip that were not read in this session."),
-                descriptionStyle: .full,
                 value: String(localized: "Not read")
             )
         }

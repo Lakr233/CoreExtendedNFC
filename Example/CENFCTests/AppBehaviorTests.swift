@@ -357,14 +357,30 @@ struct AlertQueueTests {
         window.isHidden = false
         defer { window.isHidden = true }
 
-        input.presentPhotoNotReadAlert(for: PassportPhotoTests.record(state: .notRead), mrzKey: "")
-        try await waitUntil { input.presentedViewController is UIAlertController }
-        let alert = try #require(input.presentedViewController as? UIAlertController)
-        #expect(alert.title == String(localized: "Photo Not Read"))
-        #expect(alert.message == String(localized: "Reading stopped partway. What was read has been saved."))
-        #expect(alert.actions.map(\.title) == [String(localized: "OK"), String(localized: "Read Again")])
-        await withCheckedContinuation { continuation in
-            alert.dismiss(animated: false) { continuation.resume() }
+        var keys: [String] = []
+        var savedCount = 0
+        input.readChip = { mrzKey in
+            keys.append(mrzKey)
+            return PassportPhotoTests.record(state: .notRead).passport
+        }
+        input.onPassportRead = { record in
+            savedCount += 1
+            return record
+        }
+
+        // The read is over when the alert is up, so another one can start from it.
+        for count in 1 ... 2 {
+            input.startReading(mrzKey: "KEY")
+            try await waitUntil { input.presentedViewController is UIAlertController }
+            let alert = try #require(input.presentedViewController as? UIAlertController)
+            #expect(alert.title == String(localized: "Photo Not Read"))
+            #expect(alert.message == String(localized: "Reading stopped partway. What was read has been saved."))
+            #expect(alert.actions.map(\.title) == [String(localized: "OK"), String(localized: "Read Again")])
+            #expect(keys == Array(repeating: "KEY", count: count))
+            #expect(savedCount == count)
+            await withCheckedContinuation { continuation in
+                alert.dismiss(animated: false) { continuation.resume() }
+            }
         }
     }
 
