@@ -168,13 +168,14 @@ struct PassportReadAgainTests {
     private func record(
         _ files: [DataGroupId: UInt8],
         activeAuth: Bool? = nil,
+        activeAuthStage: PassportSecurityStageStatus = .notAdvertised,
         origin: PassportRecord.Origin = .chip
     ) -> PassportRecord {
         PassportRecord(
             from: PassportModel(rawDataGroups: files.mapValues { Data([$0]) }, performPassiveAuthentication: false)
                 .replacing(
                     activeAuthResult: activeAuth.map { ActiveAuthenticationResult(success: $0, details: "") },
-                    securityReport: PassportSecurityReport()
+                    securityReport: PassportSecurityReport(activeAuthentication: .init(status: activeAuthStage))
                 ),
             origin: origin
         )
@@ -209,11 +210,25 @@ struct PassportReadAgainTests {
         #expect(!complete.completes(record([.dg1: 1, .sod: 7])))
         #expect(!complete.completes(record([.dg1: 1, .dg11: 4])))
         #expect(!complete.completes(record([.sod: 2])))
-        // Files from elsewhere, and a chip that proved itself only in the earlier read.
+        // Files from elsewhere.
         #expect(!complete.completes(record([.dg1: 1], origin: .imported)))
         #expect(!record([.dg1: 1, .dg2: 3], origin: .imported).completes(record([.dg1: 1])))
-        #expect(!complete.completes(record([.dg1: 1], activeAuth: true)))
-        #expect(complete.completes(record([.dg1: 1], activeAuth: false)))
+    }
+
+    @Test
+    func `A clone check that passed or failed is not replaced by one without a result`() {
+        func complete(_ activeAuth: Bool?) -> PassportRecord {
+            record([.dg1: 1, .dg2: 3], activeAuth: activeAuth, activeAuthStage: activeAuth == nil ? .pending : .succeeded)
+        }
+        let passed = record([.dg1: 1], activeAuth: true)
+        let failed = [record([.dg1: 1], activeAuth: false), record([.dg1: 1], activeAuthStage: .failed)]
+        let unfinished = record([.dg1: 1], activeAuthStage: .pending)
+
+        #expect([true, false, nil].map { complete($0).completes(passed) } == [true, false, false])
+        for earlier in failed {
+            #expect([true, false, nil].map { complete($0).completes(earlier) } == [true, true, false])
+        }
+        #expect([true, false, nil].map { complete($0).completes(unfinished) } == [true, true, true])
     }
 }
 
