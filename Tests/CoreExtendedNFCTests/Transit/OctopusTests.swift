@@ -4,22 +4,22 @@
 // - System code: 0x8008
 // - Balance service: 0x0117, encoded as 17 01 for CoreNFC
 // - Balance block: first 4 bytes big-endian raw value
-// - Current balance: (raw - offset) * 10 HKD cents
+// - Current balance: (raw - 500) * 10 HKD cents; the offset was 350 before 2017-10-01
 @testable import CoreExtendedNFC
 import Foundation
 import Testing
 
 struct OctopusTests {
     @Test
-    func `Read Octopus balance defaults to physical card offset`() async throws {
+    func `Read Octopus balance defaults to the offset since 2017`() async throws {
         let transport = octopusTransport(rawValue: 920)
 
         let result = try await OctopusReader(transport: transport).readBalance()
 
-        #expect(result.balanceRaw == 5700)
+        #expect(result.balanceRaw == 4200)
         #expect(result.currencyCode == "HKD")
         #expect(result.cardName == "Octopus")
-        #expect(result.formattedBalance == "HK$57.00")
+        #expect(result.formattedBalance == "HK$42.00")
     }
 
     @Test
@@ -36,12 +36,12 @@ struct OctopusTests {
         let result = try await OctopusReader(transport: transport).readBalance()
 
         #expect(result.serialNumber == "010107015823C200")
-        #expect(result.balanceRaw == 5700)
-        #expect(result.formattedBalance == "HK$57.00")
+        #expect(result.balanceRaw == 4200)
+        #expect(result.formattedBalance == "HK$42.00")
     }
 
     @Test
-    func `Read Octopus balance uses Y Mobile and CardBal raw offset`() async throws {
+    func `Read Octopus balance uses an explicit raw offset`() async throws {
         var block = Data(repeating: 0x00, count: 16)
         block[0] = 0x00
         block[1] = 0x00
@@ -56,7 +56,7 @@ struct OctopusTests {
 
         let result = try await OctopusReader(
             transport: transport,
-            balanceOffset: OctopusConstants.defaultBalanceRawOffset
+            balanceOffset: OctopusConstants.legacyBalanceRawOffset
         ).readBalance()
 
         #expect(result.balanceRaw == 42690)

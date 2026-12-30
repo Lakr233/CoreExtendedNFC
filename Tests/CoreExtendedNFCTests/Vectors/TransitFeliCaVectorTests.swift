@@ -40,8 +40,8 @@
 // - Japan IC tap times: FareBot merges entry/exit times from service 0x108F; this reader
 //   only decodes the history date, so for gate trips only the Asia/Tokyo calendar day is compared.
 // - Octopus offset: Metrodroid/FareBot pick 350 before 2017-10-01 HKT and 500 after, by scan
-//   date. This library defaults to 350 (OctopusConstants.defaultBalanceRawOffset) and takes an
-//   explicit `balanceOffset`; the reference values are reproduced with the matching offset.
+//   date. This library reads live cards, so it defaults to 500 whatever the date
+//   (OctopusConstants.defaultBalanceRawOffset); older captures need an explicit `balanceOffset`.
 @testable import CoreExtendedNFC
 import Foundation
 import Testing
@@ -220,32 +220,27 @@ struct TransitFeliCaVectorTests {
     // MARK: - Octopus (Metrodroid / FareBot OctopusTest)
 
     @Test
-    func `Octopus 2018 card reproduces the reference balance with offset 500`() async throws {
+    func `Octopus 2018 card reproduces the reference balance with the default offset`() async throws {
         // [MD-OCT] / [FB-OCT] test2018Card: block 0x0117 #0, scannedAt 2017-10-02 -> offset 500.
         // Raw 0x164 = 356; (356 - 500) * 10 = -1440 cents (HKD -14.40).
         let block = "00000164000000000000000000000021"
-        let result = try await OctopusReader(transport: Self.octopusTransport(block), balanceOffset: 500).readBalance()
+        let result = try await OctopusReader(transport: Self.octopusTransport(block)).readBalance()
         #expect(result.balanceRaw == -1440)
         #expect(result.currencyCode == "HKD")
         #expect(result.cardName == "Octopus")
-
-        // Documented difference: the default offset is 350 whatever the scan date, so the
-        // same block reads +HKD 0.60 where Metrodroid/FareBot report -HKD 14.40.
-        let defaulted = try await OctopusReader(transport: Self.octopusTransport(block)).readBalance()
-        #expect(OctopusConstants.defaultBalanceRawOffset == 350)
-        #expect(defaulted.balanceRaw == 60)
     }
 
     @Test
-    func `Octopus 2016 card reproduces the reference balance with offset 350`() async throws {
+    func `Octopus 2016 card reproduces the reference balance with the legacy offset`() async throws {
         // [MD-OCT] / [FB-OCT] test2016Card: scannedAt 2016-01-01 -> offset 350.
         // Raw 0x152 = 338; (338 - 350) * 10 = -120 cents (HKD -1.20).
         let block = "000001520000000000000000000086B1"
-        let explicit = try await OctopusReader(transport: Self.octopusTransport(block), balanceOffset: 350).readBalance()
-        let defaulted = try await OctopusReader(transport: Self.octopusTransport(block)).readBalance()
-        #expect(explicit.balanceRaw == -120)
-        #expect(defaulted.balanceRaw == -120)
-        #expect(explicit.formattedBalance == "HK$-1.20")
+        let result = try await OctopusReader(
+            transport: Self.octopusTransport(block),
+            balanceOffset: OctopusConstants.legacyBalanceRawOffset
+        ).readBalance()
+        #expect(result.balanceRaw == -120)
+        #expect(result.formattedBalance == "HK$-1.20")
     }
 
     // MARK: - KS X 6924 T-Money (Metrodroid oldtmoney)
