@@ -98,9 +98,7 @@ class PassportMRZInputViewController: StackScrollController, PrivacySensitiveScr
     override func setupContentViews() {
         super.setupContentViews()
 
-        if PassportCamera.rearCamera != nil {
-            addCameraRow()
-        }
+        addCameraRow()
 
         addSectionHeader(String(localized: "Document Number"))
         stackView.addArrangedSubviewWithMargin(documentNumberField) { $0.top = 8; $0.bottom = 8 }
@@ -160,7 +158,12 @@ class PassportMRZInputViewController: StackScrollController, PrivacySensitiveScr
         }
         // A second tap, or a chip read that has started, comes too late.
         guard navigationController?.topViewController === self, !readTask.isRunning else { return }
-        guard let camera = PassportCamera.rearCamera.flatMap(PassportCamera.init(device:)) else {
+        let device = PassportCamera.rearCamera
+        guard let camera = device.flatMap(PassportCamera.init(device:)) else {
+            AppLogStore.shared.error(
+                device.map { "Cannot use \($0.deviceType.rawValue)" } ?? "No rear camera found",
+                source: "PassportCamera"
+            )
             presentCameraFailedAlert()
             return
         }

@@ -10,6 +10,11 @@ import Vision
 nonisolated final class PassportCamera: NSObject, @unchecked Sendable {
     static var rearCamera: AVCaptureDevice? {
         .default(.builtInWideAngleCamera, for: .video, position: .back)
+            ?? AVCaptureDevice.DiscoverySession(
+                deviceTypes: [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInUltraWideCamera],
+                mediaType: .video,
+                position: .back
+            ).devices.first
     }
 
     let session = AVCaptureSession()

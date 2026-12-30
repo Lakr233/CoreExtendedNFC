@@ -54,12 +54,12 @@ struct PassportInputTests {
     }
 
     @MainActor @Test
-    func `The camera entry shows only where there is a camera`() {
+    func `The camera entry is there even where no camera is found`() {
         let page = PassportMRZInputViewController()
         page.loadViewIfNeeded()
         let title = String(localized: "Fill In with Camera")
         let entries = views(UIButton.self, in: page.view).filter { $0.configuration?.title == title }
-        #expect(entries.count == (PassportCamera.rearCamera == nil ? 0 : 1))
+        #expect(entries.count == 1)
     }
 
     @Test
